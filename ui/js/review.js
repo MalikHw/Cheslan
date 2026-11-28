@@ -116,39 +116,39 @@ export function createLiveClassifier() {
 export async function runReview(plies, onProgress, token) {
   const eng = new Engine(ENGINE_URL);
   try {
-  await eng.init();
-  const n = plies.length;
-  const evals = [];
-  for (let i = 0; i < n; i++) {
-    if (token.cancelled) return null;
-    evals.push(await eng.analyse(plies[i].fen_before));
-    onProgress(i + 1, n);
-   }
-  const res = {};
-  for (const c of ['white', 'black']) res[c] = { counts: Object.fromEntries(CLASSES.map((k) => [k, 0])), accSum: 0, moves: 0 };
-  let prevBad = false;
-  for (let i = 0; i < n; i++) {
-    const p = plies[i];
-    const sign = p.mover === 'white' ? 1 : -1;
-    const cpBefore = evals[i].whiteCp * sign;
-    let cpAfter;
-    if (p.after_state === 'mate') cpAfter = 10000;
-    else if (p.after_state === 'draw') cpAfter = 0;
-    else if (i + 1 < n) cpAfter = evals[i + 1].whiteCp * sign;
-    else cpAfter = (await eng.analyse(p.fen_after)).whiteCp * sign;
-    const wpBefore = winPct(cpBefore), wpAfter = winPct(cpAfter);
-    const loss = Math.max(0, wpBefore - wpAfter);
-    const cls = classify({ loss, isBest: p.uci === evals[i].best, wpBefore, wpAfter, sacCp: p.sac_cp, book: p.book, prevBad });
-    prevBad = cls === 'mistake' || cls === 'blunder';
-    const r = res[p.mover];
-    r.counts[cls]++; r.accSum += moveAccuracy(loss); r.moves++;
-   }
-  for (const c of ['white', 'black']) {
-    res[c].accuracy = res[c].moves ? Math.round((res[c].accSum / res[c].moves) * 10) / 10 : null;
-    delete res[c].accSum;
-   }
-  return res;
-   } finally {
-  eng.terminate();
+    await eng.init();
+    const n = plies.length;
+    const evals = [];
+    for (let i = 0; i < n; i++) {
+      if (token.cancelled) return null;
+      evals.push(await eng.analyse(plies[i].fen_before));
+      onProgress(i + 1, n);
     }
- }
+    const res = {};
+    for (const c of ['white', 'black']) res[c] = { counts: Object.fromEntries(CLASSES.map((k) => [k, 0])), accSum: 0, moves: 0 };
+    let prevBad = false;
+    for (let i = 0; i < n; i++) {
+      const p = plies[i];
+      const sign = p.mover === 'white' ? 1 : -1;
+      const cpBefore = evals[i].whiteCp * sign;
+      let cpAfter;
+      if (p.after_state === 'mate') cpAfter = 10000;
+      else if (p.after_state === 'draw') cpAfter = 0;
+      else if (i + 1 < n) cpAfter = evals[i + 1].whiteCp * sign;
+      else cpAfter = (await eng.analyse(p.fen_after)).whiteCp * sign;
+      const wpBefore = winPct(cpBefore), wpAfter = winPct(cpAfter);
+      const loss = Math.max(0, wpBefore - wpAfter);
+      const cls = classify({ loss, isBest: p.uci === evals[i].best, wpBefore, wpAfter, sacCp: p.sac_cp, book: p.book, prevBad });
+      prevBad = cls === 'mistake' || cls === 'blunder';
+      const r = res[p.mover];
+      r.counts[cls]++; r.accSum += moveAccuracy(loss); r.moves++;
+    }
+    for (const c of ['white', 'black']) {
+      res[c].accuracy = res[c].moves ? Math.round((res[c].accSum / res[c].moves) * 10) / 10 : null;
+      delete res[c].accSum;
+    }
+    return res;
+  } finally {
+    eng.terminate();
+  }
+}

@@ -48,9 +48,9 @@ export function showModal(key, build, { cardClass = '', onClose = null, backdrop
   const card = h('div', { class: ('modal ' + cardClass).trim(), role: 'dialog', 'aria-modal': 'true' });
   const back = h('div', { class: 'backdrop' }, card);
   const m = {
-  key, card, back, build, onClose,
-  render() { card.replaceChildren(...[].concat(this.build()).filter(Boolean)); },
-  close() { closeModal(key); },
+    key, card, back, build, onClose,
+    render() { card.replaceChildren(...[].concat(this.build()).filter(Boolean)); },
+    close() { closeModal(key); },
   };
   if (backdropClose) back.addEventListener('pointerdown', (e) => { if (e.target === back) m.close(); });
   root.append(back);
