@@ -97,18 +97,18 @@ function svgEl(tag, attrs) {
 function arrowOverlay(flip, arrows) {
   const svg = svgEl('svg', { class: 'board-overlay', viewBox: '0 0 8 8', 'aria-hidden': 'true' });
   for (const a of arrows) {
-  const f = gridPos(a.from, flip), t = gridPos(a.to, flip);
-  const x1 = f.col + 0.5, y1 = f.row + 0.5, x2 = t.col + 0.5, y2 = t.row + 0.5;
-  const len = Math.hypot(x2 - x1, y2 - y1);
-  if (!len) continue;
-  const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-  const tipX = x2 - ux * 0.1, tipY = y2 - uy * 0.1;
-  const baseX = tipX - ux * 0.4, baseY = tipY - uy * 0.4;
-  const color = ANNOT_COLORS[a.color] || ANNOT_COLORS.green;
-  const g = svgEl('g', { opacity: '0.8', fill: color, stroke: color });
-  g.append(svgEl('line', { x1: x1 + ux * 0.12, y1: y1 + uy * 0.12, x2: baseX + ux * 0.05, y2: baseY + uy * 0.05, 'stroke-width': 0.16, 'stroke-linecap': 'round' }));
-  g.append(svgEl('polygon', { points: `${tipX},${tipY} ${baseX - uy * 0.22},${baseY + ux * 0.22} ${baseX + uy * 0.22},${baseY - ux * 0.22}`, 'stroke-width': 0.02, 'stroke-linejoin': 'round' }));
-  svg.append(g);
+    const f = gridPos(a.from, flip), t = gridPos(a.to, flip);
+    const x1 = f.col + 0.5, y1 = f.row + 0.5, x2 = t.col + 0.5, y2 = t.row + 0.5;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (!len) continue;
+    const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const tipX = x2 - ux * 0.1, tipY = y2 - uy * 0.1;
+    const baseX = tipX - ux * 0.4, baseY = tipY - uy * 0.4;
+    const color = ANNOT_COLORS[a.color] || ANNOT_COLORS.green;
+    const g = svgEl('g', { opacity: '0.8', fill: color, stroke: color });
+    g.append(svgEl('line', { x1: x1 + ux * 0.12, y1: y1 + uy * 0.12, x2: baseX + ux * 0.05, y2: baseY + uy * 0.05, 'stroke-width': 0.16, 'stroke-linecap': 'round' }));
+    g.append(svgEl('polygon', { points: `${tipX},${tipY} ${baseX - uy * 0.22},${baseY + ux * 0.22} ${baseX + uy * 0.22},${baseY - ux * 0.22}`, 'stroke-width': 0.02, 'stroke-linejoin': 'round' }));
+    svg.append(g);
   }
   return svg;
 }
@@ -147,28 +147,28 @@ function finishAnnot(e, cancelled) {
   if (cancelled) { refreshOverlay(); return; }
   const to = squareAtPoint(e.clientX, e.clientY) ?? d.to;
   if (to === d.from) {
-  if (st.premoveQueue.length) { cancelPremoves(); return; } // right-click still cancels queued premoves
-  const i = st.annot.squares.findIndex((x) => x.sq === to);
-  if (i >= 0 && st.annot.squares[i].color === d.color) st.annot.squares.splice(i, 1);
-  else if (i >= 0) st.annot.squares[i].color = d.color;
-  else st.annot.squares.push({ sq: to, color: d.color });
+    if (st.premoveQueue.length) { cancelPremoves(); return; } // right-click still cancels queued premoves
+    const i = st.annot.squares.findIndex((x) => x.sq === to);
+    if (i >= 0 && st.annot.squares[i].color === d.color) st.annot.squares.splice(i, 1);
+    else if (i >= 0) st.annot.squares[i].color = d.color;
+    else st.annot.squares.push({ sq: to, color: d.color });
   } else {
-  const i = st.annot.arrows.findIndex((x) => x.from === d.from && x.to === to);
-  if (i >= 0 && st.annot.arrows[i].color === d.color) st.annot.arrows.splice(i, 1);
-  else if (i >= 0) st.annot.arrows[i].color = d.color;
-  else st.annot.arrows.push({ from: d.from, to, color: d.color });
+    const i = st.annot.arrows.findIndex((x) => x.from === d.from && x.to === to);
+    if (i >= 0 && st.annot.arrows[i].color === d.color) st.annot.arrows.splice(i, 1);
+    else if (i >= 0) st.annot.arrows[i].color = d.color;
+    else st.annot.arrows.push({ from: d.from, to, color: d.color });
   }
   redrawBoard();
 }
 
 function loadSettings() {
   try {
-  Object.assign(st.settings, JSON.parse(localStorage.getItem('cheslan.settings') || '{}'));
-  if (!BOARD_THEMES[st.settings.boardTheme]) st.settings.boardTheme = 'classic';
-  if (!['drag', 'click', 'both'].includes(st.settings.moveStyle)) st.settings.moveStyle = 'both';
-  if (!['none', 'you', 'opponent', 'both'].includes(st.settings.classifications)) st.settings.classifications = 'none';
-  if (typeof st.settings.autoQueen !== 'boolean') st.settings.autoQueen = false;
-  } catch { /* ignore */ }
+    Object.assign(st.settings, JSON.parse(localStorage.getItem('cheslan.settings') || '{}'));
+    if (!BOARD_THEMES[st.settings.boardTheme]) st.settings.boardTheme = 'classic';
+    if (!['drag', 'click', 'both'].includes(st.settings.moveStyle)) st.settings.moveStyle = 'both';
+    if (!['none', 'you', 'opponent', 'both'].includes(st.settings.classifications)) st.settings.classifications = 'none';
+    if (typeof st.settings.autoQueen !== 'boolean') st.settings.autoQueen = false;
+  } catch {} // ignore
 }
 function saveSettings() { try { localStorage.setItem('cheslan.settings', JSON.stringify(st.settings)); } catch { /* ignore */ } }
 
@@ -186,11 +186,11 @@ function ensureLiveClassifier() {
   // Stockfish is only loaded when classifications are enabled (default: off)
   if (!st.liveClassifier && st.settings.classifications === 'none') return Promise.resolve();
   if (!st.liveClassifier) {
-  st.liveClassifier = createLiveClassifier();
-  st.classifierReady = st.liveClassifier.ready.then(() => {
-    st.classifierLoaded = true;
-    void classifyPendingMoves();
-  });
+    st.liveClassifier = createLiveClassifier();
+    st.classifierReady = st.liveClassifier.ready.then(() => {
+      st.classifierLoaded = true;
+      void classifyPendingMoves();
+    });
   }
   return st.classifierReady;
 }
@@ -208,7 +208,7 @@ function getSettings() {
   else if (type !== 'none') { const [m, s] = type.split('+').map(Number); i = m * 60000; b = s * 1000; }
   const pgn = ($('in-pgn') && $('in-pgn').value.trim()) || null;
   return { initial_ms: i, bonus_ms: b, color, pgn };
- }
+  }
 
 function describeTc(initialMs, bonusMs) {
   if (!initialMs) return 'No timer';
@@ -228,7 +228,7 @@ function renderSettings() {
   else if (type === 'custom') label = `Custom ${describeTc(initial * 60000, bonus * 1000)}`;
   else label = TYPE_LABEL[type] || type;
   const hasPgn = $('in-pgn') && $('in-pgn').value.trim();
-  $('settings-summary').textContent = `${label}  ${COLOR_LABEL[color]}${hasPgn ? '  PGN' : ''}`;
+  $('settings-summary').textContent = `${label} · ${COLOR_LABEL[color]}${hasPgn ? ' · PGN' : ''}`;
  }
 
 function initSettings() {
@@ -245,45 +245,45 @@ function initSettings() {
 
 function openAppSettings() {
   const build = () => [
-  h('header', { class: 'settings-modal-header' },
-    h('h2', { text: 'Settings' }),
-    btn('Close', () => closeModal('preferences'))),
-  h('div', { class: 'field' }, h('span', { text: 'Board theme' }),
-    h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Board theme' },
-    Object.entries(BOARD_THEMES).map(([id, theme]) =>
-      h('button', {
-      class: 'theme-option',
-      type: 'button',
-      role: 'radio',
-      'aria-checked': String(st.settings.boardTheme === id),
-      onclick: () => { setPreference('boardTheme', id); showModal('preferences', build); },
-       },
-      h('span', { class: 'theme-preview' },
-      h('i', { style: `background:${theme.light}` }),
-      h('i', { style: `background:${theme.dark}` })),
-      h('span', { text: theme.name })))),
-   ),
-  h('div', { class: 'field' }, h('span', { text: 'Moving type' }),
-    preferenceOptions('moveStyle', [['drag', 'Drag'], ['click', 'Click'], ['both', 'Both']], build)),
-  h('div', { class: 'field' }, h('span', { text: 'Auto promote to queen' }),
-    preferenceOptions('autoQueen', [[false, 'Off'], [true, 'On']], build),
-    h('small', { class: 'muted', text: 'Skips the promotion popup and always promotes to a queen.' })),
-  h('div', { class: 'field' }, h('span', { text: 'Move classifications' }),
-    preferenceOptions('classifications', [['none', 'None'], ['you', 'You'], ['opponent', 'Opponent'], ['both', 'Both']], build),
-    h('small', { class: 'muted', text: st.settings.classifications === 'none' ? 'Move analysis is off.' : st.classifierLoaded ? 'Stockfish is ready for move analysis.' : 'Stockfish loads in the background before a game starts.' })),
+    h('header', { class: 'settings-modal-header' },
+      h('h2', { text: 'Settings' }),
+      btn('Close', () => closeModal('preferences'))),
+    h('div', { class: 'field' }, h('span', { text: 'Board theme' }),
+      h('div', { class: 'theme-options', role: 'radiogroup', 'aria-label': 'Board theme' },
+      Object.entries(BOARD_THEMES).map(([id, theme]) =>
+        h('button', {
+        class: 'theme-option',
+        type: 'button',
+        role: 'radio',
+        'aria-checked': String(st.settings.boardTheme === id),
+        onclick: () => { setPreference('boardTheme', id); showModal('preferences', build); },
+         },
+        h('span', { class: 'theme-preview' },
+        h('i', { style: `background:${theme.light}` }),
+        h('i', { style: `background:${theme.dark}` })),
+        h('span', { text: theme.name })))),
+     ),
+    h('div', { class: 'field' }, h('span', { text: 'Moving type' }),
+      preferenceOptions('moveStyle', [['drag', 'Drag'], ['click', 'Click'], ['both', 'Both']], build)),
+    h('div', { class: 'field' }, h('span', { text: 'Auto promote to queen' }),
+      preferenceOptions('autoQueen', [[false, 'Off'], [true, 'On']], build),
+      h('small', { class: 'muted', text: 'Skips the promotion popup and always promotes to a queen.' })),
+    h('div', { class: 'field' }, h('span', { text: 'Move classifications' }),
+      preferenceOptions('classifications', [['none', 'None'], ['you', 'You'], ['opponent', 'Opponent'], ['both', 'Both']], build),
+      h('small', { class: 'muted', text: st.settings.classifications === 'none' ? 'Move analysis is off.' : st.classifierLoaded ? 'Stockfish is ready for move analysis.' : 'Stockfish loads in the background before a game starts.' })),
   ];
   showModal('preferences', build, { cardClass: 'preferences-modal', backdropClose: true });
 }
 
 function preferenceOptions(key, options, build) {
   return h('div', { class: 'preference-options', role: 'radiogroup' },
-  options.map(([value, label]) => h('button', {
-    class: 'btn',
-    type: 'button',
-    role: 'radio',
-    'aria-checked': String(st.settings[key] === value),
-    onclick: () => { setPreference(key, value); showModal('preferences', build); },
-  }, label)));
+    options.map(([value, label]) => h('button', {
+      class: 'btn',
+      type: 'button',
+      role: 'radio',
+      'aria-checked': String(st.settings[key] === value),
+      onclick: () => { setPreference(key, value); showModal('preferences', build); },
+    }, label)));
 }
 
 // ---------------- screens ----------------
@@ -826,7 +826,7 @@ function premoveTargets(s, from) {
   const moves = [];
   for (let to = 0; to < 64; to++) if (to !== from) moves.push({ from, to });
   return moves;
- }
+}
 
 function cancelPremoves() {
   if (!st.premoveQueue.length && st.sel == null) return;
@@ -835,7 +835,7 @@ function cancelPremoves() {
   st.sel = null;
   renderGame();
   st.rewindRoutes = null;
- }
+}
 
 function queuePremove(from, to) {
   const s = st.session;
@@ -847,7 +847,7 @@ function queuePremove(from, to) {
   st.premoveQueue.push(move);
   st.sel = null;
   renderGame();
- }
+}
 
 async function playQueuedPremove(s) {
   if (!st.premoveQueue.length) return;
@@ -856,9 +856,9 @@ async function playQueuedPremove(s) {
   if (!targets.length) {
   cancelPremoves();
   return;
-   }
-  await playQueuedPremove(queued.from, queued.to, targets, null, true);
- }
+  }
+  await playMove(queued.from, queued.to, targets, null, true);
+}
 
 function squareAtPoint(x, y) {
   const s = st.session;
@@ -881,7 +881,7 @@ function startBoardDrag(e, s, sq, p) {
 }
 
 function onBoardDown(e) {
-  if (e.pointerType === 'mouse' &&  e.button === 2) { e.preventDefault(); startAnnot(e); return; }
+  if (e.pointerType === 'mouse' && e.button === 2) { e.preventDefault(); startAnnot(e); return; }
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   if (st.annot.arrows.length || st.annot.squares.length) { // left click clears arrows / highlights
   st.annot = emptyAnnot();
@@ -918,7 +918,7 @@ function onBoardDown(e) {
   // second tap on a highlighted target => move (click-to-move)
   if (clickMoves && st.sel != null) {
   const t = s.legal.filter((m) => m.from === st.sel && m.to === sq);
-  if (t.length) { e.preventDefault(); playQueuedPremove(st.sel, sq, t, null); return; }
+  if (t.length) { e.preventDefault(); playMove(st.sel, sq, t, null); return; }
   }
   const p = pieceAt(s, sq);
   if (p && p.color === s.my_color && s.legal.some((m) => m.from === sq)) {
@@ -999,7 +999,7 @@ function askPromotion(color) {
   let done = false;
   const pick = (k) => { if (done) return; done = true; closeModal('promo'); resolve(k); };
   showModal('promo', () => [
-    h('h2', { text: 'Promote to' }),
+    h('h2', { text: 'Promote to…' }),
     h('div', { class: 'promo-row' }, ['queen', 'rook', 'bishop', 'knight'].map((k) =>
     h('button', { type: 'button', 'aria-label': k, onclick: () => pick(k) }, h('img', { src: pieceSrc(color, k), alt: k })))),
     btn('Cancel', () => pick(null)),
@@ -1044,7 +1044,7 @@ function showEndModal() {
   const s = st.session;
   if (!s || (!s.end && s.connected)) return [];
   const [title, sub] = endText(s);
-  const rm = s.spectator ? null : s.rematch_out ? btn('Waiting', null, 'btn', { disabled: true })
+  const rm = s.spectator ? null : s.rematch_out ? btn('Waiting…', null, 'btn', { disabled: true })
     : btn(s.connected ? 'Rematch' : 'Opponent offline', () => api.requestRematch().then(() => toast('Rematch request sent.')).catch(toast), 'btn primary', { disabled: !s.connected });
   return [
     h('h2', { text: title }),
@@ -1057,3 +1057,188 @@ function showEndModal() {
   ];
   });
 }
+
+// ---------------- game review ----------------
+const ROW_LABELS = { brilliant: 'Brilliant', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', miss: 'Miss', mistake: 'Mistake', blunder: 'Blunder' };
+const ROW_ORDER = ['blunder', 'miss', 'mistake', 'inaccuracy', 'good', 'excellent', 'best', 'brilliant', 'book'];
+
+async function openReview() {
+  const s = st.session;
+  closeModal('end');
+  st.popupOpen = false;
+  $('btn-popup').hidden = false;
+  const token = { cancelled: false };
+  const bar = h('div', {});
+  const label = h('p', { class: 'sub', text: 'Starting Stockfish 19 Lite…' });
+  const body = h('div', {}, label, h('div', { class: 'progress' }, bar));
+  const close = () => { token.cancelled = true; closeModal('review'); };
+  showModal('review', () => [h('h2', { text: 'Game review' }), body, btn('Close', close)], { onClose: () => { token.cancelled = true; } });
+  try {
+  const plies = await api.getReviewInput();
+  if (!plies.length) { label.textContent = 'No moves to review.'; return; }
+  const res = await runReview(plies, (d, n) => { bar.style.width = `${Math.round((d / n) * 100)}%`; label.textContent = `Analysing position ${d} of ${n}…`; }, token);
+  if (!res) return;
+  const mine = res[s.my_color], theirs = res[s.my_color === 'white' ? 'black' : 'white'];
+  // Opponent on the left, local player ALWAYS on the right.
+  const table = h('table', { class: 'review-table' },
+    h('thead', {}, h('tr', {}, h('th', { text: '' }), h('th', { text: s.opponent.name }), h('th', { class: 'me', text: s.spectator ? s.me.name : `${s.me.name} (you)` }))),
+    h('tbody', {},
+    h('tr', {}, h('td', { text: 'Accuracy' }), h('td', { class: 'num', text: theirs.accuracy == null ? '–' : `${theirs.accuracy}%` }), h('td', { class: 'num', text: mine.accuracy == null ? '–' : `${mine.accuracy}%` })),
+    ROW_ORDER.filter((k) => CLASSES.includes(k)).map((k) =>
+      h('tr', {},
+      h('td', {}, h('span', { class: 'dot-label' }, h('i', { class: 'c-' + k }), ROW_LABELS[k])),
+      h('td', { class: 'num', text: String(theirs.counts[k]) }),
+      h('td', { class: 'num', text: String(mine.counts[k]) })))));
+  body.replaceChildren(h('div', { style: 'overflow:auto' }, table));
+  } catch (e) {
+  label.textContent = 'Review failed: ' + (e && e.message ? e.message : e);
+  }
+}
+
+// ---------------- menu / chat ----------------
+function openMenu() {
+  const s = st.session;
+  if (!s) return;
+  if (s.spectator) {
+  showModal('menu', () => [
+    h('h2', { text: 'Spectating' }),
+    h('div', { class: 'btn-col' },
+    btn('Exit to main menu', () => { closeModal('menu'); api.leaveGame().catch(toast); }, 'btn danger'),
+    btn('Copy PGN', async () => { closeModal('menu'); await copyPgn(); }),
+    btn('Close', () => closeModal('menu'))),
+  ], { backdropClose: true });
+  return;
+  }
+  const live = !s.end && s.connected && st.viewPly === s.ply;
+  const abandon = s.ply <= 1;
+  showModal('menu', () => [
+  h('h2', { text: 'Game' }),
+  h('div', { class: 'btn-col' },
+    btn(s.draw_out ? 'Draw offered…' : 'Offer draw', async () => { closeModal('menu'); try { await api.offerDraw(); toast('Draw offered.'); } catch (e) { toast(e); } }, 'btn', { disabled: !live || s.draw_out }),
+    btn(abandon ? 'Abandon Game' : 'Resign', () => { closeModal('menu'); confirmResign(abandon); }, 'btn danger', { disabled: !live }),
+    btn('Copy PGN', async () => { closeModal('menu'); await copyPgn(); }),
+    btn('Close', () => closeModal('menu'))),
+  ], { backdropClose: true });
+}
+
+function confirmResign(abandon = false) {
+  showModal('resign', () => [
+  h('h2', { text: abandon ? 'Abandon game?' : 'Resign?' }),
+  h('p', { class: 'sub', text: abandon ? 'You will leave this game.' : 'You will lose this game.' }),
+  h('div', { class: 'btn-grid' }, btn('Keep playing', () => closeModal('resign')),
+    btn(abandon ? 'Abandon Game' : 'Resign', async () => { closeModal('resign'); try { await api.resign(); } catch (e) { toast(e); } }, 'btn danger')),
+  ]);
+}
+
+async function copyPgn() {
+  try {
+  const pgn = await api.getPgn();
+  try { await navigator.clipboard.writeText(pgn); }
+  catch {
+    const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = pgn; document.body.append(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    if (!ok) throw new Error('clipboard unavailable');
+  }
+  toast('PGN copied.');
+  } catch (e) { toast('Could not copy PGN: ' + (e.message || e)); }
+}
+
+// 1–4 emoji and nothing else (whitespace ignored): shown without a bubble, 20% larger.
+const EMOJI_UNIT = '(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?)*)';
+const EMOJI_ONLY = new RegExp(`^${EMOJI_UNIT}{1,4}$`, 'u');
+export const isEmojiOnly = (t) => EMOJI_ONLY.test(t.replace(/\s+/gu, ''));
+
+function addBubble(list, text, mine, from) {
+  const cls = 'bubble' + (mine ? ' me' : '') + (isEmojiOnly(text) ? ' emoji' : '');
+  const el = h('div', { class: cls }); // text nodes only, never HTML
+  if (from && !mine) el.append(h('span', { class: 'bubble-from', text: from }));
+  el.append(document.createTextNode(text));
+  list.append(el);
+  list.scrollTop = list.scrollHeight;
+}
+
+let chatList = null;
+function openChat() {
+  st.unread = 0;
+  updateBadge();
+  const input = h('input', { type: 'text', maxlength: MAX_CHAT, placeholder: 'Message…', autocomplete: 'off', 'aria-label': 'Message' });
+  const list = h('div', { class: 'chat-list' });
+  chatList = list;
+  for (const m of st.chat) addBubble(list, m.text, m.mine, m.from);
+  const send = async () => {
+  const text = input.value.slice(0, MAX_CHAT);
+  if (!text.trim()) return;
+  try { const clean = await api.sendChat(text); st.chat.push({ text: clean, mine: true }); addBubble(list, clean, true); input.value = ''; }
+  catch (e) { toast(e); }
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  showModal('chat', () => [
+  h('header', {}, h('strong', { text: 'Chat' }), btn('Close', () => closeModal('chat'))),
+  list,
+  h('div', { class: 'chat-input' }, input, btn('Send', send, 'btn primary')),
+  ], { cardClass: 'chat', onClose: () => { chatList = null; } });
+  setTimeout(() => { list.scrollTop = list.scrollHeight; input.focus(); }, 0);
+}
+
+function updateBadge() {
+  const b = $('chat-badge');
+  b.hidden = st.unread === 0;
+  b.textContent = String(Math.min(st.unread, 99));
+}
+
+// ---------------- init ----------------
+async function init() {
+  initSettings();
+  $('btn-pick').addEventListener('click', () => $('in-file').click());
+  $('in-file').addEventListener('change', onPickFile);
+  $('btn-confirm').addEventListener('click', onConfirm);
+  $('in-pgn').addEventListener('input', renderSettings);
+  $('btn-ip').addEventListener('click', onConnectIp);
+  $('in-name').addEventListener('input', () => {
+  if (!st.pending && !st.profile?.avatar) setAvatar($('avatar-preview'), { name: $('in-name').value || '?', avatar: null });
+  });
+  $('btn-prev').addEventListener('click', () => setViewPly(st.viewPly - 1));
+  $('btn-next').addEventListener('click', () => setViewPly(st.viewPly + 1));
+  $('btn-app-settings').addEventListener('click', openAppSettings);
+  $('btn-gear').addEventListener('click', openMenu);
+  $('btn-chat').addEventListener('click', openChat);
+  $('btn-cancel-premoves').addEventListener('click', cancelPremoves);
+  $('btn-popup').addEventListener('click', () => { st.popupOpen = true; showEndModal(); $('btn-popup').hidden = true; });
+
+  const board = $('board');
+  board.addEventListener('pointerdown', onBoardDown);
+  board.addEventListener('pointermove', onBoardMove);
+  board.addEventListener('pointerup', onBoardUp);
+  board.addEventListener('pointercancel', onBoardUp);
+  board.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  setInterval(updateClocks, 100);
+
+  await listen('peers-changed', (p) => { st.peers = p; renderPeers(); });
+  await listen('state-changed', () => refresh().catch(console.error));
+  await listen('challenge-declined', () => toast('Challenge declined or player unavailable.'));
+  await listen('challenge-cancelled', () => toast('Challenge cancelled.'));
+  await listen('draw-declined', () => toast('Draw offer declined.'));
+  await listen('rematch-declined', () => toast('Rematch declined.'));
+  await listen('peer-disconnected', () => toast('Connection lost — trying to reconnect…'));
+  await listen('peer-reconnected', () => toast('Reconnected!'));
+  await listen('reconnect-failed', () => toast('Could not reconnect.'));
+  await listen('net-error', (m) => toast(m));
+  await listen('spectator-joined', (name) => toast(`Spectator ${name} came in!`));
+  await listen('spectate-ended', () => toast('The game you were watching has ended.'));
+  await listen('chat', (p) => {
+    const text = typeof p === 'string' ? p : p.text;
+    const from = typeof p === 'string' ? null : p.from;
+    st.chat.push({ text, mine: false, from });
+    if (chatList) addBubble(chatList, text, false, from);
+    else { st.unread++; updateBadge(); toast('New chat message'); }
+  });
+
+  st.profile = await api.getProfile();
+  fillLobby();
+  st.peers = await api.listPeers();
+  renderPeers();
+  await refresh();
+}
+
+init().catch((e) => { console.error(e); toast('Startup error: ' + (e.message || e)); });
