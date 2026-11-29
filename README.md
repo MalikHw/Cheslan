@@ -38,6 +38,13 @@ cheslan/
 - .github/workflows/     CI builds
 ```
 
+## Want to try it? (aka How to install)
+Here are the latest releases for each platform:
+| OS    | Windows (Installer) | Windows (MSI) | Android | Linux (rpm) | Linux (deb) | Linux (Tar) | MacOS |
+|-------|---------------------|---------------|---------|-------------|-------------|-------------| ------|
+| Build |                     |               |         |             |             |             |       |
+
+EACH RELEASE WILL BE SOON. AS THIS IS STILL IN DEVELOPMENT
 ## How to build + contribute
 ### Requirements
 - [Node.js](https://nodejs.org/) 20+
