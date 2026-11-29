@@ -1,0 +1,114 @@
+<div align="center">
+
+<img src="assets/app-icon.png" alt="icon" width="150" height="150">
+
+# ChesLan
+
+**Play chess. Just Chess. against friends on your local network. No accounts/servers/internet.**
+
+</div>
+
+---
+## What is it
+ChesLan is a LAN-based chess game. Open it on two devices on the same Wi-Fi/LAN, pick a player from the list, and play.
+- Automatic discovery of other players on your network, or connect directly by IP
+- Time controls (bullet, blitz, rapid, custom) or no timer
+- Choose your color, or random
+- Start from a PGN (handy to continue a game after a connection loss)
+- Premoves, move history navigation
+- In-game chat, draw offers and rematches
+- Spectators can watch a live game (eg 3rd person on same Wifi)
+- Game review with engine analysis(Bundles Stockfish 19 Lite) and move classifications
+- Runs on Windows, Linux, macOS(With Quarantine refinements) and Android
+
+## How it is made
+- **[Tauri 2](https://tauri.app/)** for the app shell and packaging (desktop + Android)
+- **Rust** for the backend: networking (discovery + game protocol over TCP/UDP), game state and the chess rules
+- **`cheslan-core`**, a standalone Rust crate made with it with the chess logic (move generation, SAN, PGN, ECO openings, review)
+- **Vanilla HTML/CSS/JS** for the UI (no framework, no bundler)
+- **[Stockfish](https://stockfishchess.org/) 19 (lite, WASM)** for the game review + Live rating
+
+```
+cheslan/
+- crates/cheslan-core/   chess rules, SAN, ECO, review logic
+- src-tauri/             Tauri app + networking (Rust)
+- ui/                    frontend (HTML, CSS, JS, assets, Stockfish)
+- android-assets/        Android files
+- assets/app-icon.png    source icon for all platforms
+- .github/workflows/     CI builds
+```
+
+## How to build + contribute
+### Requirements
+- [Node.js](https://nodejs.org/) 20+
+- [Rust](https://rustup.rs/) toolchain (stable)
+- Tauri's [platform dependencies](https://tauri.app/start/prerequisites/)
+  - Linux: `libwebkit2gtk-4.1-dev`, `libxdo-dev`, `libssl-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`
+  - macOS: Xcode Command Line Tools
+  - Windows: WebView2 and the MSVC build tools
+  - CI: Yes bro just use the CI in here just add to Secrets the `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
+
+### Desktop
+```bash
+npm ci
+npm run icons # generate app icons from assets/app-icon.png
+npm run dev # run in development
+npm run build # production build for your current OS
+```
+
+macOS universal build (Apple Silicon + Intel):
+
+```bash
+npm run mac:targets
+npm run build:mac
+```
+
+> The macOS build is not notarized. On first launch, right-click the app and choose **Open**, or run `xattr -cr /Applications/ChesLan.app`.
+
+### Android
+
+Requirements: JDK 17, Android SDK + NDK (set `NDK_HOME`), and the Rust Android targets:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+```
+
+```bash
+npm ci
+npm run android:init # generates the Android project and applies android-assets/
+npm run android:build # builds the APK + AAB
+```
+
+The files in `android-assets/` (manifest, `build.gradle.kts`, `MainActivity.kt`, splash theme) are copied over the generated project. Edit them there, NOT inside `src-tauri/gen/`
+
+Release signing is optional. Set these environment variables to sign with your own keystore, otherwise the debug key is used:
+
+`KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
+
+In CI, add `KEYSTORE_BASE64` (the keystore, base64-encoded) plus the three secrets above to your repository secrets.
+
+### Tests
+```bash
+npm test # runs the chess core tests
+```
+
+### Contributing
+1. Fork the repo and create a branch
+2. Make your change and run `npm test`
+3. Open a pull request describing what and why
+
+## Bug Reports + Ideas
+Bug reports and ideas are welcome in issues or my [Discord server](https://discord.gg/G9bZ92eg2n)
+
+## Credits
+
+- **[MalikHw47](https://MalikHw.me)**: developer
+- **Piece images**: chess.com assets (used for now. Waiting for a friend to make them)
+- **Move classification icons**: Kwaita (Aka my gf, She's good at drawing)
+- **[Stockfish](https://stockfishchess.org/)**: chess engine used for game review
+
+LICENSE: GPL-3.0
+
+## Support
+
+You could support me finanically! via https://malikhw.me/donate
