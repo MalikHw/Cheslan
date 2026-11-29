@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -19,7 +20,7 @@ class MainActivity : TauriActivity() {
             val loaded = wv != null && wv.progress >= 100
             elapsed < 500 || (!loaded && elapsed < 3000)
         }
-
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val content = findViewById<View>(android.R.id.content)
