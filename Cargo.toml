@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/cheslan-core", "src/tauri"]
+members = ["crates/cheslan-core", "src-tauri"]
 
 [profile.release]
 opt-level = 3
