@@ -1,5 +1,5 @@
 import java.util.Properties
-import org.jetbrains.kolin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -64,15 +64,16 @@ android {
             signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 *fileTree(".") {
-                    include("**/*.pro") }
+                    include("**/*.pro")
                     exclude("build/**")
+                }.files.toTypedArray()
             )
         }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
-        targerCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
     buildFeatures {
         buildConfig = true
