@@ -1231,7 +1231,12 @@ async function init() {
     const from = typeof p === 'string' ? null : p.from;
     st.chat.push({ text, mine: false, from });
     if (chatList) addBubble(chatList, text, false, from);
-    else { st.unread++; updateBadge(); toast('New chat message'); }
+    else {
+      st.unread++; updateBadge();
+      const who = from || st.session?.opponent?.name;
+      const shown = text.length > 160 ? text.slice(0, 157) + '…' : text;
+      toast(who ? `${who}: ${shown}` : shown);
+    }
   });
 
   st.profile = await api.getProfile();
