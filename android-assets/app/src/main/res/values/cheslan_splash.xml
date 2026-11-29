@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="cheslan_bg">#0E1C23</color>
+    <color name="cheslan_bg">#101827</color>
 
     <style name="Theme.ChesLan.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/cheslan_bg</item>
