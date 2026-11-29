@@ -142,7 +142,7 @@ impl Position {
             None => s.push('-'),
         }
         s.push_str(&format!(" {} {}", self.halfmove, self.fullmove));
-        san
+        s
     }
 
     pub fn king_sq(&self, color: Color) -> Option<Sq> {
