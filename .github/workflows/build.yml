@@ -97,10 +97,10 @@ jobs:
       - name: Generate application icons
         run: npm run icons
 
-      - name: Generate Android project (Tauri) and patch it
+      - name: Generate Android project (Tauri) and dot patch it
         run: |
           npm run tauri -- android init --ci
-          python3 scripts/patch_android.py
+          npm run android:overlay
 
       - name: Decode release keystore from secrets
         env:
