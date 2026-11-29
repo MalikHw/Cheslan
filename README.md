@@ -67,6 +67,7 @@ Here are the latest releases for each platform:
   </tbody>
 </table>
 Download per your platform. then Run/follow the instructions.
+
 ## How to build + contribute
 ### Requirements
 - [Node.js](https://nodejs.org/) 20+
