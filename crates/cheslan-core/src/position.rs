@@ -142,7 +142,8 @@ impl Position {
             None => s.push('-'),
         }
         s.push_str(&format!(" {} {}", self.halfmove, self.fullmove));
-        san }
+        san
+    }
 
     pub fn king_sq(&self, color: Color) -> Option<Sq> {
         (0..64u8).find(|&s| self.board[s as usize] == Some(Piece { color, kind: Kind::King }))
@@ -296,7 +297,8 @@ impl Position {
                 }
             }
         }
-        variations  }
+        v
+    }
 
     // castling: rights
     fn castle_moves(&self, sq: Sq, us: Color, v: &mut Vec<Move>) {
