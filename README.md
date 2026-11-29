@@ -104,7 +104,7 @@ Bug reports and ideas are welcome in issues or my [Discord server](https://disco
 
 - **[MalikHw47](https://MalikHw.me)**: developer
 - **Piece images**: chess.com assets (used for now. Waiting for a friend to make them)
-- **Move classification icons**: Kwaita (Aka my gf, She's good at drawing)
+- **Move classification icons + Logo**: Kwaita (Aka my gf, She's good at drawing)
 - **[Stockfish](https://stockfishchess.org/)**: chess engine used for game review
 
 LICENSE: GPL-3.0
