@@ -18,8 +18,21 @@
 
 * {
     box-sizing: border-box;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
+input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+
+img {
+    -webkit-user-drag: none;
+}
 html,
 body {
     margin: 0;
@@ -865,6 +878,12 @@ input[type=text] {
     pointer-events: none;
     transition: opacity .2s;
     z-index: 100;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
 }
 
 #toast.show {
