@@ -56,7 +56,7 @@ Here are the latest releases for each platform:
   <tbody>
     <tr>
       <td>Build</td>
-      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLang-x64-setup.exe">Download</a></td>
+      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64-setup.exe">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64.msi">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/cheslan-android.apk">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x86_64.rpm">Download</a></td>
