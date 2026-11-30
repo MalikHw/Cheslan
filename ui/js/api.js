@@ -22,6 +22,9 @@ export const api = {
     leaveGame: () => invoke('leave_game'),
     getPgn: () => invoke('get_pgn'),
     getReviewInput: () => invoke('get_review_input'),
+    getAppInfo: () => invoke('get_app_info'),
+    checkUpdate: () => invoke('check_update'),
+    installUpdate: (releaseUrl) => invoke('install_update', { releaseUrl }),
 };
 
 export const listen = (ev, fn) => T.event.listen(ev, (e) => fn(e.payload));

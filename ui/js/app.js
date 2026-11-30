@@ -1088,7 +1088,7 @@ async function openReview() {
     h('tr', {}, h('td', { text: 'Accuracy' }), h('td', { class: 'num', text: theirs.accuracy == null ? '–' : `${theirs.accuracy}%` }), h('td', { class: 'num', text: mine.accuracy == null ? '–' : `${mine.accuracy}%` })),
     ROW_ORDER.filter((k) => CLASSES.includes(k)).map((k) =>
       h('tr', {},
-      h('td', {}, h('span', { class: 'dot-label' }, h('i', { class: 'c-' + k }), ROW_LABELS[k])),
+      h('td', {}, h('span', { class: 'dot-label' }, h('img', { src: `assets/moves/${k}.svg`, alt: '', 'aria-hidden': 'true', draggable: 'false' }), ROW_LABELS[k])),
       h('td', { class: 'num', text: String(theirs.counts[k]) }),
       h('td', { class: 'num', text: String(mine.counts[k]) })))));
   body.replaceChildren(h('div', { style: 'overflow:auto' }, table));
@@ -1188,6 +1188,60 @@ function updateBadge() {
   b.textContent = String(Math.min(st.unread, 99));
 }
 
+// ---------------- updater ----------------
+const upd = { os: '', current: '', busy: false, dismissed: '' };
+
+function showUpdateModal(info) {
+  const linux = info.os === 'linux';
+  const m = showModal('update', () => [
+    h('h2', { text: 'Update available' }),
+    h('p', { class: 'sub', text: `ChesLan ${info.latest} is out (you have ${info.current}).` }),
+    linux ? h('p', { class: 'muted', text: 'Update with your usual method, or grab it from the release page.' }) : null,
+    h('div', { class: 'btn-grid' },
+      btn('No', () => { upd.dismissed = info.latest; closeModal('update'); }),
+      btn(linux ? 'Open release page' : 'Update', async () => {
+        if (upd.busy) return;
+        upd.busy = true;
+        toast(linux ? 'Opening release page…' : 'Downloading update…');
+        try { await api.installUpdate(info.release_url); } catch (e) { toast(e); }
+        upd.busy = false;
+        closeModal('update');
+      }, 'btn primary')),
+  ], { backdropClose: true });
+  return m;
+}
+
+async function checkForUpdates(manual) {
+  if (upd.os === 'android' || upd.busy || isOpen('update')) return;
+  const label = $('btn-version');
+  if (manual) label.disabled = true;
+  try {
+    const info = await api.checkUpdate();
+    if (info.available) {
+      if (manual || (!st.session && upd.dismissed !== info.latest)) showUpdateModal(info);
+    } else if (manual) {
+      toast(`You're up to date (v${upd.current}).`);
+    }
+  } catch (e) {
+    if (manual) toast(e);
+  } finally {
+    label.disabled = false;
+  }
+}
+
+async function initUpdater() {
+  const label = $('btn-version');
+  try {
+    const [version, os] = await api.getAppInfo();
+    upd.current = version; upd.os = os;
+    label.textContent = `v${version}`;
+  } catch (e) { console.error(e); return; }
+  if (upd.os === 'android') { label.disabled = true; label.title = ''; return; }
+  label.addEventListener('click', () => checkForUpdates(true));
+  checkForUpdates(false);
+  setInterval(() => checkForUpdates(false), 30 * 60 * 1000);
+}
+
 // ---------------- init ----------------
 async function init() {
   initSettings();
@@ -1246,6 +1300,7 @@ async function init() {
   st.peers = await api.listPeers();
   renderPeers();
   await refresh();
+  initUpdater();
 }
 
 init().catch((e) => { console.error(e); toast('Startup error: ' + (e.message || e)); });

@@ -45,6 +45,7 @@ export function isOpen(key) { return open.has(key); }
 
 export function showModal(key, build, { cardClass = '', onClose = null, backdropClose = false } = {}) {
   const existing = open.get(key);
+  if (existing) { existing.back.remove(); open.delete(key); }
   const card = h('div', { class: ('modal ' + cardClass).trim(), role: 'dialog', 'aria-modal': 'true' });
   const back = h('div', { class: 'backdrop' }, card);
   const m = {

@@ -807,11 +807,11 @@ input[type=text] {
     gap: 8px;
 }
 
-.dot-label i {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
+.dot-label img {
+    width: 20px;
+    height: 20px;
     display: inline-block;
+    flex: none;
 }
 
 .progress {
@@ -1430,4 +1430,29 @@ textarea {
     font-weight: 700;
     opacity: .75;
     margin-bottom: 2px;
+}
+
+.version-btn {
+    position: fixed;
+    left: calc(8px + env(safe-area-inset-left));
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    z-index: 10;
+    background: none;
+    border: 0;
+    padding: 4px 6px;
+    font-size: .75rem;
+    opacity: .55;
+    cursor: pointer;
+}
+
+.version-btn:hover:not(:disabled) {
+    opacity: 1;
+}
+
+.version-btn:disabled {
+    cursor: default;
+}
+
+body:has(#app.game-layout) .version-btn {
+    display: none;
 }

@@ -2,6 +2,7 @@ mod commands;
 mod net;
 mod protocol;
 mod state;
+mod updater;
 
 use std::sync::{atomic::Ordering, Arc};
 use tauri::Manager;
@@ -55,6 +56,9 @@ pub fn run() {
             commands::leave_game,
             commands::get_pgn,
             commands::get_review_input,
+            updater::get_app_info,
+            updater::check_update,
+            updater::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ChesLan");
