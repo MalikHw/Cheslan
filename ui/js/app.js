@@ -1,11 +1,13 @@
+// Do NOT flame me for the code comments style vro
+
 import { api, listen } from './api.js';
 import { openCropper } from './crop.js';
 import { createLiveClassifier, runReview, CLASSES } from './review.js';
 import { h, btn, toast, setAvatar, showModal, closeModal, isOpen, closeAllExcept } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
-const PIECE_DIR = 'assets/pieces/'; // files: white|black + pawn|knight|bishop|rook|queen|king + .png
-const pieceSrc = (color, kind) => `${PIECE_DIR}${color}${kind}.png`;
+const PIECE_DIR = 'assets/pieces/'; // files: white|black + pawn|knight|bishop|rook|queen|king + .svg
+const pieceSrc = (color, kind) => `${PIECE_DIR}${color}${kind}.svg`;
 const PROMO_CHAR = { queen: 'q', rook: 'r', bishop: 'b', knight: 'n' };
 const sqName = (sq) => 'abcdefgh'[sq & 7] + ((sq >> 3) + 1);
 const MAX_CHAT = 500;
