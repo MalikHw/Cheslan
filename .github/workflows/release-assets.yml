@@ -1,0 +1,57 @@
+name: Release Assets
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Find the latest successful Build run
+        id: run
+        run: |
+          id=$(gh run list --workflow Build --branch main --status success --limit 1 \
+                 --json databaseId --jq '.[0].databaseId')
+          if [ -z "$id" ] || [ "$id" = "null" ]; then
+            echo "::error::No successful 'Build' run found on main"
+            exit 1
+          fi
+          echo "Using Build run $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Download artifacts
+        run: |
+          for name in cheslan-windows cheslan-linux cheslan-macos app-release; do
+            gh run download "${{ steps.run.outputs.id }}" --name "$name" --dir "artifacts/$name"
+          done
+          find artifacts -type f
+
+      - name: Rename
+        run: |
+          mkdir -p release
+          pick() { # pick <dir> <pattern> <new name>
+            local f
+            f=$(find "artifacts/$1" -type f -name "$2" | head -n 1)
+            if [ -z "$f" ]; then echo "::error::No $2 found in $1"; exit 1; fi
+            cp "$f" "release/$3"
+          }
+          pick cheslan-windows '*.exe' ChesLan-x64-setup.exe
+          pick cheslan-windows '*.msi' ChesLan-x64.msi
+          pick cheslan-linux '*.deb' ChesLan-amd64.deb
+          pick cheslan-linux '*.rpm' ChesLan-x86_64.rpm
+          pick cheslan-linux '*.AppImage' ChesLan-amd64.AppImage
+          pick cheslan-macos '*.dmg' ChesLan-universal.dmg
+          pick app-release '*.apk' cheslan-android.apk
+          ls -la release
+
+      - name: Upload to the release
+        run: gh release upload "$TAG" release/* --clobber
