@@ -1,6 +1,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+// For contributors: Change links if you are touching the updater code, then change em back before PR
 const REPO: &str = "MalikHw/Cheslan";
 const WIN_URL: &str = "https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64-setup.exe";
 const MAC_URL: &str = "https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-universal.dmg";
