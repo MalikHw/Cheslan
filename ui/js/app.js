@@ -597,7 +597,7 @@ async function refresh() {
   showScreen('game');
   if (s) setSession(s);
   } else {
-  if (st.session) { st.session = null; st.chat = []; st.unread = 0; st.sel = null; st.drag = null; st.premoveQueue = []; st.endShownFor = 0; st.popupOpen = false; st.viewPly = 0; st.connectionWasLost = false; st.clockSnap = null; updateBadge(); }
+  if (st.session) { st.session = null; st.chat = []; st.unread = 0; st.sel = null; st.drag = null; st.premoveQueue = []; st.endShownFor = 0; st.popupOpen = false; st.viewPly = 0; st.connectionWasLost = false; st.clockSnap = null; updateBadge(); $('dock-chat-list').replaceChildren(); }
   showScreen('lobby');
   $('subtitle').textContent = 'by MalikHw47';
   $('subtitle').removeAttribute('title');
@@ -1005,9 +1005,10 @@ function startBoardDrag(e, s, sq, p) {
 function onBoardDown(e) {
   if (e.pointerType === 'mouse' && e.button === 2) { e.preventDefault(); startAnnot(e); return; }
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  if (st.annot.arrows.length || st.annot.squares.length) { // left click clears arrows / highlights
-  st.annot = emptyAnnot();
-  queueMicrotask(redrawBoard);
+  armHold(e);
+  if (e.pointerType === 'mouse' && hasAnnot()) { 
+    st.annot = emptyAnnot();
+    queueMicrotask(redrawBoard);
   }
   const s = st.session;
   if ((!canPlay(s) && !canQueuePremove(s)) || st.drag) return;
@@ -1021,6 +1022,7 @@ function onBoardDown(e) {
   const ownHere = projected.find((p) => p.sq === sq && p.color === s.my_color);
   if (clickMoves && st.sel != null && sq !== st.sel && !ownHere) {
     e.preventDefault();
+    cancelHold();
     queuePremove(st.sel, sq);
     return;
   }
@@ -1040,7 +1042,7 @@ function onBoardDown(e) {
   // second tap on a highlighted target => move (click-to-move)
   if (clickMoves && st.sel != null) {
   const t = s.legal.filter((m) => m.from === st.sel && m.to === sq);
-  if (t.length) { e.preventDefault(); playMove(st.sel, sq, t, null); return; }
+  if (t.length) { e.preventDefault(); cancelHold(); playMove(st.sel, sq, t, null); return; }
   }
   const p = pieceAt(s, sq);
   if (p && p.color === s.my_color && s.legal.some((m) => m.from === sq)) {
@@ -1053,6 +1055,7 @@ function onBoardDown(e) {
 }
 
 function onBoardMove(e) {
+  if (st.hold && st.hold.id === e.pointerId && Math.hypot(e.clientX - st.hold.x, e.clientY - st.hold.y) > HOLD_SLOP) cancelHold();
   if (st.arrowDraft) {
   const sq = squareAtPoint(e.clientX, e.clientY);
   if (sq != null && sq !== st.arrowDraft.to) { st.arrowDraft.to = sq; refreshOverlay(); }
@@ -1067,7 +1070,12 @@ function onBoardMove(e) {
 }
 
 function onBoardUp(e) {
+  cancelHold();
   if (st.arrowDraft) { finishAnnot(e, e.type === 'pointercancel'); return; }
+  if (e.pointerType !== 'mouse' && hasAnnot()) { // a plain tap / drag wipes old arrows, like a left click does on PC
+    st.annot = emptyAnnot();
+    if (!st.drag) redrawBoard();
+  }
   const d = st.drag;
   if (!d) return;
   st.drag = null;
@@ -1280,19 +1288,44 @@ function addBubble(list, text, mine, from) {
 }
 
 let chatList = null;
+const chatDocked = () => { const d = $('chat-dock'); return !!d && getComputedStyle(d).display !== 'none'; };
+
+// records one message and shows it everywhere (popup list + docked panel)
+function pushChat(text, mine, from) {
+  st.chat.push({ text, mine, from });
+  for (const list of [chatList, $('dock-chat-list')]) if (list) addBubble(list, text, mine, from);
+}
+
+async function sendChatFrom(input) {
+  const text = input.value.slice(0, MAX_CHAT);
+  if (!text.trim()) return;
+  try { const clean = await api.sendChat(text); pushChat(clean, true, null); input.value = ''; }
+  catch (e) { toast(e); }
+}
+
+function initDockChat() {
+  const input = $('dock-chat-input');
+  $('dock-chat-send').addEventListener('click', () => sendChatFrom(input));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChatFrom(input); } });
+  const sync = () => {
+    if (!chatDocked()) return;
+    closeModal('chat');
+    st.unread = 0;
+    updateBadge();
+    const l = $('dock-chat-list');
+    l.scrollTop = l.scrollHeight;
+  };
+  window.addEventListener('resize', sync);
+}
 function openChat() {
+  if (chatDocked()) { $('dock-chat-input').focus(); return; }
   st.unread = 0;
   updateBadge();
   const input = h('input', { type: 'text', maxlength: MAX_CHAT, placeholder: 'Message…', autocomplete: 'off', 'aria-label': 'Message' });
   const list = h('div', { class: 'chat-list' });
   chatList = list;
   for (const m of st.chat) addBubble(list, m.text, m.mine, m.from);
-  const send = async () => {
-  const text = input.value.slice(0, MAX_CHAT);
-  if (!text.trim()) return;
-  try { const clean = await api.sendChat(text); st.chat.push({ text: clean, mine: true }); addBubble(list, clean, true); input.value = ''; }
-  catch (e) { toast(e); }
-  };
+  const send = () => sendChatFrom(input);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
   showModal('chat', () => [
   h('header', {}, h('strong', { text: 'Chat' }), btn('Close', () => closeModal('chat'))),
@@ -1378,6 +1411,8 @@ async function init() {
   $('btn-app-settings').addEventListener('click', openAppSettings);
   $('btn-gear').addEventListener('click', openMenu);
   $('btn-chat').addEventListener('click', openChat);
+  initDockChat();
+  initBle();
   $('btn-cancel-premoves').addEventListener('click', cancelPremoves);
   $('btn-popup').addEventListener('click', () => { st.popupOpen = true; showEndModal(); $('btn-popup').hidden = true; });
 
@@ -1405,9 +1440,8 @@ async function init() {
   await listen('chat', (p) => {
     const text = typeof p === 'string' ? p : p.text;
     const from = typeof p === 'string' ? null : p.from;
-    st.chat.push({ text, mine: false, from });
-    if (chatList) addBubble(chatList, text, false, from);
-    else {
+    pushChat(text, false, from);
+    if (!chatList && !chatDocked()) {
       st.unread++; updateBadge();
       const who = from || st.session?.opponent?.name;
       const shown = text.length > 160 ? text.slice(0, 157) + '…' : text;
