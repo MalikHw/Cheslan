@@ -41,6 +41,8 @@ pub fn run() {
             commands::list_peers,
             commands::challenge,
             commands::challenge_ip,
+            commands::challenge_bridge,
+            commands::get_game_port,
             commands::spectate,
             commands::respond_challenge,
             commands::cancel_challenge,
