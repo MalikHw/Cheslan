@@ -385,8 +385,11 @@ pub async fn challenge_peer(sh: Arc<Shared>, peer_id: String, tc: TimeControl, c
 }
 
 pub async fn challenge_addr(sh: Arc<Shared>, addr: SocketAddr, tc: TimeControl, color: String, pgn: Option<String>) -> Result<(), String> {
+    challenge_addr_named(sh, addr, addr.ip().to_string(), "Other".into(), tc, color, pgn).await
+}
+pub async fn challenge_addr_named(sh: Arc<Shared>, addr: SocketAddr, name: String, os: String, tc: TimeControl, color: String, pgn: Option<String>) -> Result<(), String> {
     can_challenge(&sh)?;
-    let who = PlayerDto { id: String::new(), name: addr.ip().to_string(), os: "Other".into(), avatar: None, in_game: false };
+    let who = PlayerDto { id: String::new(), name, os, avatar: None, in_game: false };
     do_challenge(sh, addr, who, tc, color, pgn).await
 }
 
@@ -977,4 +980,3 @@ fn handle_msg(sh: &Arc<Shared>, msg: Msg) -> bool {
     }
     true
 }
-

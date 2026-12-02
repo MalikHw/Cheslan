@@ -151,6 +151,24 @@ pub async fn challenge_ip(sh: Sh<'_>, addr: String, settings: GameSettings) -> R
     net::challenge_addr(sh.inner().clone(), sa, tc, color, pgn).await
 }
 
+// port of the local game listener. The Android Bluetooth bridge forwards incoming RFCOMM links to it
+#[tauri::command]
+pub fn get_game_port(sh: Sh<'_>) -> u16 {
+    sh.game_port.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Challenge somebody through the Android Bluetooth bridge: 127.0.0.1:<port> is piped to an RFCOMM socket by BtBridge.kt
+/// `name` is the Bluetooth device name (only used for the "waiting..." dialog. the real profile arrives with accept)
+#[tauri::command]
+pub async fn challenge_bridge(sh: Sh<'_>, port: u16, name: String, settings: GameSettings) -> Result<(), String> {
+    let (tc, color, pgn) = settings.parse()?;
+    if port == 0 {
+        return Err("Bad Bluetooth bridge port.".into());
+    }
+    let sa = SocketAddr::from(([127, 0, 0, 1], port));
+    net::challenge_addr_named(sh.inner().clone(), sa, peer_name(&name), "Bluetooth".into(), tc, color, pgn).await
+}
+
 #[tauri::command]
 pub fn respond_challenge(sh: Sh<'_>, accept: bool) -> Result<(), String> {
     {
