@@ -22,9 +22,22 @@ export const api = {
     leaveGame: () => invoke('leave_game'),
     getPgn: () => invoke('get_pgn'),
     getReviewInput: () => invoke('get_review_input'),
+    getGamePort: () => invoke('get_game_port'),
+    challengeBridge: (port, name, settings) => invoke('challenge_bridge', { port, name, settings }),
     getAppInfo: () => invoke('get_app_info'),
     checkUpdate: () => invoke('check_update'),
     installUpdate: (releaseUrl) => invoke('install_update', { releaseUrl }),
 };
 
 export const listen = (ev, fn) => T.event.listen(ev, (e) => fn(e.payload));
+
+export const bt = {
+    available: () => { try { return !!BT && !!BT.isSupported(); } catch { return false; } },
+    requestPermissions: () => BT && BT.requestPermissions(),
+    startServer: (port) => BT && BT.startServer(port),
+    stopServer: () => BT && BT.stopServer(),
+    scan: () => BT && BT.scan(),
+    stopScan: () => BT && BT.stopScan(),
+    makeDiscoverable: () => BT && BT.makeDiscoverable(),
+    connect: (address) => (BT ? BT.connect(address) : 0), // -> local port to hand to challengeBridge (0 = failed)
+};

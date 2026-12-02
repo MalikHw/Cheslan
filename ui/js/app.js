@@ -1,6 +1,6 @@
 // Do NOT flame me for the code comments style vro
 
-import { api, listen } from './api.js';
+import { api, bt, listen } from './api.js';
 import { openCropper } from './crop.js';
 import { createLiveClassifier, runReview, CLASSES } from './review.js';
 import { h, btn, toast, setAvatar, showModal, closeModal, isOpen, closeAllExcept } from './ui.js';
@@ -25,6 +25,8 @@ const st = {
   premoveQueue: [],
   annot: { arrows: [], squares: [] }, // PC-only arrows / square highlights (right mouse button)
   arrowDraft: null,
+  hold: null,
+  ble: { scanning: false, peers: [] },
   lowBuzzed: false,
   moveClasses: [],
   classifiedPly: 0,
@@ -42,7 +44,7 @@ const st = {
   viewPly: 0,
   checkAnimSq: null,
   connectionWasLost: false,
-  settings: { type: '3+2', initial: 10, bonus: 0, color: 'random', boardTheme: 'classic', moveStyle: 'both', classifications: 'none', autoQueen: false },
+  settings: { type: '3+2', initial: 10, bonus: 0, color: 'random', boardTheme: 'classic', moveStyle: 'both', classifications: 'none', autoQueen: false , bleMode: false },
 };
 
 // ---------------- game settings (time control + colour) ----------------
@@ -96,8 +98,14 @@ function svgEl(tag, attrs) {
   return el;
 }
 
-function arrowOverlay(flip, arrows) {
+function arrowOverlay(flip, arrows, draft) {
   const svg = svgEl('svg', { class: 'board-overlay', viewBox: '0 0 8 8', 'aria-hidden': 'true' });
+  if (draft && draft.touch) {
+    const p = gridPos(draft.from, flip);
+    const c = ANNOT_COLORS[draft.color] || ANNOT_COLORS.green;
+    if (draft.to === draft.from) svg.append(svgEl('rect', { x: p.col, y: p.row, width: 1, height: 1, fill: c, opacity: 0.5 }));
+    else svg.append(svgEl('circle', { cx: p.col + 0.5, cy: p.row + 0.5, r: 0.46, fill: 'none', stroke: c, 'stroke-width': 0.06, opacity: 0.8 }));
+  }
   for (const a of arrows) {
     const f = gridPos(a.from, flip), t = gridPos(a.to, flip);
     const x1 = f.col + 0.5, y1 = f.row + 0.5, x2 = t.col + 0.5, y2 = t.row + 0.5;
@@ -126,7 +134,7 @@ function refreshOverlay() {
   const s = st.session;
   if (!s) return;
   const el = $('board');
-  const next = arrowOverlay(isFlipped(s), overlayArrows());
+  const next = arrowOverlay(isFlipped(s), overlayArrows(), st.arrowDraft);
   const old = el.querySelector('.board-overlay');
   if (old) old.replaceWith(next); else el.append(next);
 }
@@ -149,7 +157,7 @@ function finishAnnot(e, cancelled) {
   if (cancelled) { refreshOverlay(); return; }
   const to = squareAtPoint(e.clientX, e.clientY) ?? d.to;
   if (to === d.from) {
-    if (st.premoveQueue.length) { cancelPremoves(); return; } // right-click still cancels queued premoves
+    if (!d.touch && st.premoveQueue.length) { cancelPremoves(); return; } // right-click still cancels queued premoves
     const i = st.annot.squares.findIndex((x) => x.sq === to);
     if (i >= 0 && st.annot.squares[i].color === d.color) st.annot.squares.splice(i, 1);
     else if (i >= 0) st.annot.squares[i].color = d.color;
@@ -163,6 +171,38 @@ function finishAnnot(e, cancelled) {
   redrawBoard();
 }
 
+// touch: hold a tile = highlight, hold + slide = arrow (mobile / any non-mouse pointer)
+const HOLD_MS = 400; // how long a finger has to rest on a tile
+const HOLD_SLOP = 10;  // px of finger jitter tolerated while resting
+const hasAnnot = () => st.annot.arrows.length > 0 || st.annot.squares.length > 0;
+
+function armHold(e) {
+  cancelHold();
+  if (e.pointerType === 'mouse' || !e.isPrimary || !st.session) return;
+  const sq = squareAtPoint(e.clientX, e.clientY);
+  if (sq == null) return;
+  try { $('board').setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  st.hold = { id: e.pointerId, sq, x: e.clientX, y: e.clientY, timer: setTimeout(fireHold, HOLD_MS) };
+}
+
+function cancelHold() {
+  if (st.hold) { clearTimeout(st.hold.timer); st.hold = null; }
+}
+
+function fireHold() {
+  const hd = st.hold;
+  st.hold = null;
+  if (!hd || st.arrowDraft || !st.session) return;
+  if (st.drag) { // the same touch had started lifting a piece: put it back, this is an annotation now
+    st.drag.ghost.remove();
+    st.drag = null;
+    st.sel = null;
+  }
+  st.arrowDraft = { from: hd.sq, to: hd.sq, color: 'green', pointerId: hd.id, touch: true };
+  buzz(20);
+  redrawBoard();
+}
+
 function loadSettings() {
   try {
     Object.assign(st.settings, JSON.parse(localStorage.getItem('cheslan.settings') || '{}'));
@@ -170,6 +210,7 @@ function loadSettings() {
     if (!['drag', 'click', 'both'].includes(st.settings.moveStyle)) st.settings.moveStyle = 'both';
     if (!['none', 'you', 'opponent', 'both'].includes(st.settings.classifications)) st.settings.classifications = 'none';
     if (typeof st.settings.autoQueen !== 'boolean') st.settings.autoQueen = false;
+    if (typeof st.settings.bleMode !== 'boolean') st.settings.bleMode = false;
   } catch {} // ignore
 }
 function saveSettings() { try { localStorage.setItem('cheslan.settings', JSON.stringify(st.settings)); } catch { /* ignore */ } }
@@ -303,9 +344,10 @@ function fillLobby() {
 
 function renderPeers() {
   const list = $('peer-list');
+  const source = st.settings.bleMode ? st.ble.peers : st.peers;
   list.replaceChildren();
-  if (st.selected && !st.peers.some((p) => p.id === st.selected)) st.selected = null;
-  for (const p of st.peers) {
+  if (st.selected && !source.some((p) => p.id === st.selected)) st.selected = null;
+  for (const p of source) {
   const av = h('div', { class: 'avatar md' });
   setAvatar(av, p);
   const li = h('li', {
@@ -315,7 +357,7 @@ function renderPeers() {
   }, av, h('span', { class: 'pn', text: p.name }), p.in_game && h('span', { class: 'os ingame', text: 'In game' }), h('span', { class: 'os', text: p.os }));
   list.append(li);
   }
-  $('peer-empty').hidden = st.peers.length > 0;
+  $('peer-empty').hidden = source.length > 0;
 }
 
 async function saveProfile() {
@@ -332,11 +374,89 @@ async function onConfirm() {
   await saveProfile();
   if (!st.selected) { toast('Saved. Pick a player from the list to start a game.'); return; }
   $('settings').open = false;
+  if (st.settings.bleMode) { await challengeOverBle(); return; }
   const target = st.peers.find((p) => p.id === st.selected);
   if (target && target.in_game) { askSpectate(target); return; }
   await ensureLiveClassifier();
   await api.challenge(st.selected, getSettings());
   } catch (e) { toast(e); }
+}
+
+// bt Mode (bluetooth RFCOMM instead of LAN, android)
+function renderBle() {
+  const on = st.settings.bleMode;
+  $('chk-ble').checked = on;
+  $('ble-tools').hidden = !on;
+  $('ip-box').hidden = on;
+  $('peers-title').textContent = on ? 'Nearby Bluetooth devices' : 'Players on your network';
+  $('peer-empty').textContent = !on ? 'Looking for other ChesLan players on this Wi-Fi/LAN'
+    : st.ble.scanning ? 'Scanning for Bluetooth devices…'
+    : 'No devices yet. Tap Scan, and ask your friend to tap "Make me visible".';
+  $('btn-ble-scan').textContent = st.ble.scanning ? 'Stop' : 'Scan';
+  renderPeers();
+}
+
+function setBleMode(on) {
+  if (on && !bt.available()) { toast('BLE Mode needs an Android device with Bluetooth.'); on = false; }
+  st.settings.bleMode = on;
+  saveSettings();
+  st.selected = null;
+  if (on) bt.requestPermissions(); // answer arrives as a 'permission' event -> startBle()
+  else { bt.stopScan(); bt.stopServer(); st.ble.scanning = false; st.ble.peers = []; }
+  renderBle();
+}
+
+async function startBle() {
+  try {
+    bt.startServer(await api.getGamePort()); // incoming Bluetooth links get handed to the normal game listener
+    st.ble.peers = [];
+    bt.scan();
+  } catch (e) { toast(e); }
+  renderBle();
+}
+
+function upsertBlePeer(d) {
+  const name = (d.name || '').trim().slice(0, 32) || d.address;
+  const peer = { id: d.address, name, os: d.known ? 'ChesLan' : 'Bluetooth', avatar: null, in_game: false, known: !!d.known };
+  const i = st.ble.peers.findIndex((p) => p.id === d.address);
+  if (i >= 0) st.ble.peers[i] = peer; else st.ble.peers.push(peer);
+  st.ble.peers.sort((a, b) => Number(b.known) - Number(a.known) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  renderPeers();
+}
+
+window.cheslanBtEvent = (raw) => { // called by BtBridge.kt
+  let e;
+  try { e = JSON.parse(raw); } catch { return; }
+  switch (e.type) {
+    case 'permission':
+      if (e.granted && st.settings.bleMode) void startBle();
+      else if (!e.granted && st.settings.bleMode) { toast('Bluetooth permission / Bluetooth itself is off, so BLE Mode was turned off.'); setBleMode(false); }
+      break;
+    case 'device': upsertBlePeer(e); break;
+    case 'scan': st.ble.scanning = !!e.running; renderBle(); break;
+    case 'discoverable': toast(e.granted ? 'Visible to nearby devices for 5 minutes.' : 'You did not allow visibility.'); break;
+    case 'error': toast(e.message); break;
+    default: break;
+  }
+};
+
+async function challengeOverBle() {
+  const dev = st.ble.peers.find((p) => p.id === st.selected);
+  if (!dev) { toast('That device is gone from the list. Scan again.'); return; }
+  await ensureLiveClassifier();
+  const port = bt.connect(dev.id); // local port of the bridge to that device (BtBridge.kt)
+  if (!port) { toast('Could not open a Bluetooth link.'); return; }
+  await api.challengeBridge(port, dev.name, getSettings());
+}
+
+function initBle() {
+  $('chk-ble').addEventListener('change', (e) => setBleMode(e.target.checked));
+  $('btn-ble-scan').addEventListener('click', () => { if (st.ble.scanning) bt.stopScan(); else { st.ble.peers = []; renderPeers(); bt.scan(); } });
+  $('btn-ble-visible').addEventListener('click', () => bt.makeDiscoverable());
+  if (st.settings.bleMode) {
+    if (bt.available()) bt.requestPermissions(); else st.settings.bleMode = false;
+  }
+  renderBle();
 }
 
 function askSpectate(peer) {
