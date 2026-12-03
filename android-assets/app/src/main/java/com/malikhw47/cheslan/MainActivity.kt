@@ -11,6 +11,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+    private lateinit var btBridge: BtBridge
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         val start = SystemClock.uptimeMillis()
@@ -21,6 +23,7 @@ class MainActivity : TauriActivity() {
             elapsed < 500 || (!loaded && elapsed < 3000)
         }
         enableEdgeToEdge()
+        btBridge = BtBridge(this)
         super.onCreate(savedInstanceState)
 
         val content = findViewById<View>(android.R.id.content)
@@ -31,6 +34,15 @@ class MainActivity : TauriActivity() {
             v.setPadding(b.left, b.top, b.right, b.bottom)
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    override fun onWebViewCreate(webView: WebView) {
+        btBridge.attach(webView)
+    }
+
+    override fun onDestroy() {
+        btBridge.shutdown()
+        super.onDestroy()
     }
 
     private fun findWebView(v: View): WebView? {
