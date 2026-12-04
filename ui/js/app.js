@@ -388,16 +388,16 @@ function renderBle() {
   $('chk-bt').checked = on;
   $('bt-tools').hidden = !on;
   $('ip-box').hidden = on;
-  $('peers-title').textContent = on ? 'Nearby Bluetooth devices' : 'Players on your network';
+  $('peers-title').textContent = on ? 'Nearby ChesLan players (Bluetooth)' : 'Players on your network';
   $('peer-empty').textContent = !on ? 'Looking for other ChesLan players on this Wi-Fi/LAN'
-    : st.bt.scanning ? 'Scanning for Bluetooth devices…'
-    : 'No devices yet. Tap Scan, and ask your friend to tap "Make me visible".';
+    : st.ble.scanning ? 'Looking for devices that have ChesLan open…'
+    : 'No ChesLan devices found. Open ChesLan with Bluetooth Mode on there, ask them to tap "Make me visible", then tap Scan.';
   $('btn-bt-scan').textContent = st.bt.scanning ? 'Stop' : 'Scan';
   renderPeers();
 }
 
-function setBleMode(on) {
-  if (on && !bt.available()) { toast('bt Mode needs an Android device with Bluetooth.'); on = false; }
+async function setBleMode(on) {
+  if (on && !(await bt.available())) { toast('Bluetooth Mode needs a device with Bluetooth.'); on = false; }
   st.settings.bleMode = on;
   saveSettings();
   st.selected = null;
@@ -408,9 +408,9 @@ function setBleMode(on) {
 
 async function startBle() {
   try {
-    bt.startServer(await api.getGamePort()); // incoming Bluetooth links get handed to the normal game listener
+    await bt.startServer(await api.getGamePort()); // incoming Bluetooth links get handed to the normal game listener
     st.bt.peers = [];
-    bt.scan();
+    await bt.scan();
   } catch (e) { toast(e); }
   renderBle();
 }
@@ -449,9 +449,10 @@ async function challengeOverBle() {
   await api.challengeBridge(port, dev.name, getSettings());
 }
 
-function initBle() {
+async function initBle() {
   const toggle = document.querySelector('.bt-toggle');
-  if (!IS_ANDROID) { // hides the entire thing for non android
+  const supported = await bt.available();
+  if (!supported) { // Now on win+linux+Android
     if (toggle) toggle.hidden = true;
     st.settings.bleMode = false;
     renderBle();
@@ -460,9 +461,7 @@ function initBle() {
   $('chk-bt').addEventListener('change', (e) => setBleMode(e.target.checked));
   $('btn-bt-scan').addEventListener('click', () => { if (st.bt.scanning) bt.stopScan(); else { st.bt.peers = []; renderPeers(); bt.scan(); } });
   $('btn-bt-visible').addEventListener('click', () => bt.makeDiscoverable());
-  if (st.settings.bleMode) {
-    if (bt.available()) bt.requestPermissions(); else st.settings.bleMode = false;
-  }
+  if (st.settings.bleMode) bt.requestPermissions();
   renderBle();
 }
 
@@ -1415,7 +1414,9 @@ async function init() {
   });
   $('btn-prev').addEventListener('click', () => setViewPly(st.viewPly - 1));
   $('btn-next').addEventListener('click', () => setViewPly(st.viewPly + 1));
-  $('btn-app-settings').addEventListener('click', openAppSettings);
+  const title = document.querySelector('.brand h1');
+  title.addEventListener('click', openAppSettings);
+  title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAppSettings(); } });
   $('btn-gear').addEventListener('click', openMenu);
   $('btn-chat').addEventListener('click', openChat);
   initDockChat();
