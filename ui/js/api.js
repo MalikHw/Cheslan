@@ -32,13 +32,26 @@ export const api = {
 
 export const listen = (ev, fn) => T.event.listen(ev, (e) => fn(e.payload));
 
+const viaAndroid = () => !!getBT();
+const cmd = (name, args) => invoke(name, args).catch(() => undefined);
+T.event.listen('bt-event', (e) => { if (window.cheslanBtEvent) window.cheslanBtEvent(e.payload); });
+
 export const bt = {
-    available: () => { try { const BT = getBT(); return !!BT && !!BT.isSupported(); } catch { return false; } },
-    requestPermissions: () => { const BT = getBT(); if (BT) BT.requestPermissions(); },
-    startServer: (port) => { const BT = getBT(); if (BT) BT.startServer(port); },
-    stopServer: () => { const BT = getBT(); if (BT) BT.stopServer(); },
-    scan: () => { const BT = getBT(); if (BT) BT.scan(); },
-    stopScan: () => { const BT = getBT(); if (BT) BT.stopScan(); },
-    makeDiscoverable: () => { const BT = getBT(); if (BT) BT.makeDiscoverable(); },
-    connect: (address) => { const BT = getBT(); return BT ? BT.connect(address) : 0; }, // -> local port to hand to challengeBridge (0 = failed)
+    // false on mac, or when the pc has no usable bluetooth adapter = the switch is hidden
+    available: async () => {
+        if (viaAndroid()) { try { return !!getBT().isSupported(); } catch { return false; } }
+        return !!(await cmd('bt_available'));
+    },
+    // answer arrives as a permission event
+    requestPermissions: async () => {
+        if (viaAndroid()) { getBT().requestPermissions(); return; }
+        const ok = !!(await cmd('bt_prepare'));
+        if (window.cheslanBtEvent) window.cheslanBtEvent(JSON.stringify({ type: 'permission', granted: ok }));
+    },
+    startServer: async (port) => { if (viaAndroid()) getBT().startServer(port); else await cmd('bt_start_server'); },
+    stopServer: async () => { if (viaAndroid()) getBT().stopServer(); else await cmd('bt_stop_server'); },
+    scan: async () => { if (viaAndroid()) getBT().scan(); else await cmd('bt_scan'); },
+    stopScan: async () => { if (viaAndroid()) getBT().stopScan(); else await cmd('bt_stop_scan'); },
+    makeDiscoverable: async () => { if (viaAndroid()) getBT().makeDiscoverable(); else await cmd('bt_make_discoverable'); },
+    connect: async (address) => (viaAndroid() ? getBT().connect(address) : ((await cmd('bt_connect', { address })) || 0)), // = local port to hand to challengeBridge (0 = failed)
 };

@@ -157,6 +157,36 @@ pub fn get_game_port(sh: Sh<'_>) -> u16 {
     sh.game_port.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+// desktop Bluetooth Mode (Windows + Linux, see btdesk/). Results come back as bt-event events
+type Bt<'a> = State<'a, Arc<crate::btdesk::BtDesk>>;
+
+#[tauri::command]
+pub async fn bt_available(bt: Bt<'_>) -> Result<bool, ()> { Ok(bt.available().await) }
+
+#[tauri::command]
+pub async fn bt_prepare(bt: Bt<'_>) -> Result<bool, ()> { Ok(bt.prepare().await) }
+
+#[tauri::command]
+pub async fn bt_start_server(bt: Bt<'_>, sh: Sh<'_>) -> Result<(), String> {
+    bt.start_server(sh.game_port.load(std::sync::atomic::Ordering::SeqCst)).await
+}
+
+#[tauri::command]
+pub async fn bt_stop_server(bt: Bt<'_>) -> Result<(), ()> { bt.stop_server().await; Ok(()) }
+
+#[tauri::command]
+pub async fn bt_scan(bt: Bt<'_>) -> Result<(), ()> { bt.scan().await; Ok(()) }
+
+#[tauri::command]
+pub fn bt_stop_scan(bt: Bt<'_>) { bt.stop_scan(); }
+
+#[tauri::command]
+pub async fn bt_make_discoverable(bt: Bt<'_>) -> Result<(), ()> { bt.make_discoverable().await; Ok(()) }
+
+#[tauri::command]
+pub async fn bt_connect(bt: Bt<'_>, address: String) -> Result<u16, ()> { Ok(bt.connect(address).await) }
+
+
 /// Challenge somebody through the Android Bluetooth bridge: 127.0.0.1:<port> is piped to an RFCOMM socket by BtBridge.kt
 /// `name` is the Bluetooth device name (only used for the "waiting..." dialog. the real profile arrives with accept)
 #[tauri::command]

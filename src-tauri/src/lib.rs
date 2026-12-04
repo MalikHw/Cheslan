@@ -1,3 +1,4 @@
+mod btdesk;
 mod commands;
 mod net;
 mod protocol;
@@ -27,6 +28,12 @@ pub fn run() {
             shared.game_port.store(listener.local_addr()?.port(), Ordering::SeqCst);
 
             app.manage(shared.clone());
+            {
+                use tauri::Emitter;
+                let handle = app.handle().clone();
+                let emit: btdesk::Emit = Arc::new(move |v| { let _ = handle.emit("bt-event", v.to_string()); });
+                app.manage(Arc::new(btdesk::BtDesk::new(emit)));
+            }
             tauri::async_runtime::spawn(net::run_server(shared.clone(), listener));
             tauri::async_runtime::spawn(net::run_discovery(shared.clone()));
             tauri::async_runtime::spawn(net::run_clock_watch(shared.clone()));
@@ -43,6 +50,14 @@ pub fn run() {
             commands::challenge_ip,
             commands::challenge_bridge,
             commands::get_game_port,
+            commands::bt_available,
+            commands::bt_prepare,
+            commands::bt_start_server,
+            commands::bt_stop_server,
+            commands::bt_scan,
+            commands::bt_stop_scan,
+            commands::bt_make_discoverable,
+            commands::bt_connect,
             commands::spectate,
             commands::respond_challenge,
             commands::cancel_challenge,

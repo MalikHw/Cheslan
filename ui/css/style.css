@@ -1,6 +1,6 @@
 :root {
     color-scheme: dark;
-    --bg: #0e1c23;
+    --bg: #101827;
     --surface: #162c36;
     --surface-2: #1d3844;
     --ink: #e8eef0;
@@ -76,20 +76,9 @@ input {
     padding: 4px 0 10px;
 }
 
-.app-settings-btn {
-    position: absolute;
-    top: 2px;
-    right: 0;
-    width: 42px;
-    height: 42px;
-}
-
-.app-settings-btn img {
-    width: 22px;
-    height: 22px;
-}
-
 .brand h1 {
+    cursor: pointer;
+    display: inline-block;
     margin: 0;
     font-family: var(--serif);
     font-style: italic;
