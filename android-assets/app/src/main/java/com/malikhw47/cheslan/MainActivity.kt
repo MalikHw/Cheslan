@@ -23,8 +23,8 @@ class MainActivity : TauriActivity() {
             elapsed < 500 || (!loaded && elapsed < 3000)
         }
         enableEdgeToEdge()
-        btBridge = BtBridge(this)
         super.onCreate(savedInstanceState)
+        btBridge = BtBridge(this)
 
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->

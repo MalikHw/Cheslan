@@ -49,16 +49,22 @@ class BtBridge(private val activity: ComponentActivity) {
     private val adapter: BluetoothAdapter? =
         (activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
-    private val enableLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        emitPermission(adapter?.isEnabled == true)
+    private val enableLauncher by lazy {
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            emitPermission(adapter?.isEnabled == true)
+        }
     }
 
-    private val permLauncher = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        afterPermissions()
+    private val permLauncher by lazy {
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            afterPermissions()
+        }
     }
 
-    private val discoverLauncher = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        emit(JSONObject().put("type", "discoverable").put("granted", r.resultCode != Activity.RESULT_CANCELED))
+    private val discoverLauncher by lazy {
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            emit(JSONObject().put("type", "discoverable").put("granted", r.resultCode != Activity.RESULT_CANCELED))
+        }
     }
 
     private fun neededPermissions(): Array<String> =
