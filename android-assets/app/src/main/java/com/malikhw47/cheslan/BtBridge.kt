@@ -15,6 +15,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -237,6 +240,12 @@ class BtBridge(private val activity: ComponentActivity) {
     // discovery
 
     private var receiver: BroadcastReceiver? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val probeQueue = ArrayDeque<BluetoothDevice>()
+    private val queued = HashSet<String>()
+    private var probing: BluetoothDevice? = null
+    private var discoveryDone = false
+    private val probeTimeout = Runnable { finishProbe(null) }
 
     @JavascriptInterface
     fun scan() {
@@ -245,7 +254,8 @@ class BtBridge(private val activity: ComponentActivity) {
         activity.runOnUiThread {
             stopScanInternal(ad)
             // paired devices need no scanning
-            ad.bondedDevices?.forEach { report(it, true) }
+            probeQueue.clear(); queued.clear(); probing = null; discoveryDone = false
+            ad.bondedDevices?.forEach { enqueue(it) }
             val r = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
                     when (i.action) {
@@ -255,21 +265,63 @@ class BtBridge(private val activity: ComponentActivity) {
                             } else {
                                 @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                             }
-                            if (d != null) report(d, false)
+                            if (d != null) enqueue(d)
                         }
-                        BluetoothAdapter.ACTION_DISCOVERY_FINISHED ->
-                            emit(JSONObject().put("type", "scan").put("running", false))
+                        BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                            discoveryDone = true
+                            probeNext()
+                        }
+                        BluetoothDevice.ACTION_UUID -> {
+                            val d: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) {
+                                i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                            } else {
+                                @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                            }
+                            if (d != null && d.address == probing?.address) {
+                                @Suppress("DEPRECATION")
+                                val raw = i.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID)
+                                finishProbe(raw?.filterIsInstance<ParcelUuid>())
+                            }
+                        }
                     }
                 }
             }
             val filter = IntentFilter().apply {
                 addAction(BluetoothDevice.ACTION_FOUND)
-                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+                addAction(BluetoothDevice.ACTION_UUID)
             }
             ContextCompat.registerReceiver(activity, r, filter, ContextCompat.RECEIVER_EXPORTED)
             receiver = r
-            emit(JSONObject().put("type", "scan").put("running", ad.startDiscovery()))
+            val started = ad.startDiscovery()
+            emit(JSONObject().put("type", "scan").put("running", true))
+            if (!started) { discoveryDone = true; probeNext() }
         }
+    }
+
+    private fun enqueue(d: BluetoothDevice) {
+        if (!plausible(d) || !queued.add(d.address)) return
+        probeQueue.add(d)
+        // paired devices can be checked right away. Others wait for the inquiry to end (SDP while scanning is slow)
+        if (d.bondState == BluetoothDevice.BOND_BONDED) probeNext()
+    }
+
+    private fun probeNext() {
+        if (probing != null) return
+        val d = probeQueue.pollFirst()
+        if (d == null) {
+            if (discoveryDone) emit(JSONObject().put("type", "scan").put("running", false))
+            return
+        }
+        probing = d
+        if (d.fetchUuidsWithSdp()) mainHandler.postDelayed(probeTimeout, 7000) else finishProbe(null)
+    }
+
+    private fun finishProbe(uuids: List<ParcelUuid>?) {
+        mainHandler.removeCallbacks(probeTimeout)
+        val d = probing ?: return
+        probing = null
+        if (uuids?.any { it.uuid == SERVICE_UUID } == true) report(d, d.bondState == BluetoothDevice.BOND_BONDED)
+        probeNext()
     }
 
     @JavascriptInterface
@@ -284,6 +336,8 @@ class BtBridge(private val activity: ComponentActivity) {
     private fun stopScanInternal(ad: BluetoothAdapter) {
         receiver?.let { try { activity.unregisterReceiver(it) } catch (_: Exception) {} }
         receiver = null
+        mainHandler.removeCallbacks(probeTimeout)
+        probeQueue.clear(); queued.clear(); probing = null
         if (hasPerms() && ad.isDiscovering) ad.cancelDiscovery()
     }
 
@@ -303,7 +357,7 @@ class BtBridge(private val activity: ComponentActivity) {
 
     private fun report(d: BluetoothDevice, bonded: Boolean) {
         if (!plausible(d)) return
-        val known = d.uuids?.any { it.uuid == SERVICE_UUID } == true
+        val known = true
         emit(
             JSONObject()
                 .put("type", "device")
