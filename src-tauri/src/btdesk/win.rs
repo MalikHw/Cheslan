@@ -128,7 +128,7 @@ impl Platform {
                 },
             ))?;
             listener.BindServiceNameWithProtectionLevelAsync(&id.AsString()?, PROTECTION)?.get()?;
-            provider.StartAdvertisingWithRadioDiscoverable(&listener, true)?;
+            provider.StartAdvertisingWithRadioDiscoverability(&listener, true)?;
             Ok(Server { provider, listener })
         }).await.ok_or("Bluetooth task failed")?.map_err(|e| e.message().to_string())?;
         *self.server.lock().unwrap() = Some(server);
