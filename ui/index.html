@@ -18,13 +18,13 @@
 
     <!-- lobby -->
     <section id="screen-lobby" class="screen">
-      <label class="ble-toggle" for="chk-ble">
-        <span class="ble-text">
-          <strong>BLE Mode</strong>
-          <small id="ble-hint">Play over Bluetooth instead of Wi-Fi / LAN</small>
+      <label class="bt-toggle" for="chk-bt">
+        <span class="bt-text">
+          <strong>bt Mode</strong>
+          <small id="bt-hint">Play over Bluetooth instead of Wi-Fi / LAN</small>
         </span>
-        <input id="chk-ble" type="checkbox" role="switch">
-        <span class="ble-switch" aria-hidden="true"></span>
+        <input id="chk-bt" type="checkbox" role="switch">
+        <span class="bt-switch" aria-hidden="true"></span>
       </label>
       <label class="field">
         <span>Username</span>
@@ -42,9 +42,9 @@
 
       <div class="field grow">
         <span id="peers-title">Players on your network</span>
-        <div id="ble-tools" class="ble-tools" hidden>
-          <button id="btn-ble-scan" class="btn" type="button">Scan</button>
-          <button id="btn-ble-visible" class="btn" type="button">Make me visible</button>
+        <div id="bt-tools" class="bt-tools" hidden>
+          <button id="btn-bt-scan" class="btn" type="button">Scan</button>
+          <button id="btn-bt-visible" class="btn" type="button">Make me visible</button>
         </div>
         <ul id="peer-list" class="peer-list" role="listbox"></ul>
         <p id="peer-empty" class="muted">Looking for other ChesLan players on this Wi-Fi/LAN</p>

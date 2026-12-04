@@ -26,7 +26,7 @@ const st = {
   annot: { arrows: [], squares: [] }, // PC-only arrows / square highlights (right mouse button)
   arrowDraft: null,
   hold: null,
-  ble: { scanning: false, peers: [] },
+  bt: { scanning: false, peers: [] },
   lowBuzzed: false,
   moveClasses: [],
   classifiedPly: 0,
@@ -344,7 +344,7 @@ function fillLobby() {
 
 function renderPeers() {
   const list = $('peer-list');
-  const source = st.settings.bleMode ? st.ble.peers : st.peers;
+  const source = st.settings.bleMode ? st.bt.peers : st.peers;
   list.replaceChildren();
   if (st.selected && !source.some((p) => p.id === st.selected)) st.selected = null;
   for (const p of source) {
@@ -385,31 +385,31 @@ async function onConfirm() {
 // bt Mode (bluetooth RFCOMM instead of LAN, android)
 function renderBle() {
   const on = st.settings.bleMode;
-  $('chk-ble').checked = on;
-  $('ble-tools').hidden = !on;
+  $('chk-bt').checked = on;
+  $('bt-tools').hidden = !on;
   $('ip-box').hidden = on;
   $('peers-title').textContent = on ? 'Nearby Bluetooth devices' : 'Players on your network';
   $('peer-empty').textContent = !on ? 'Looking for other ChesLan players on this Wi-Fi/LAN'
-    : st.ble.scanning ? 'Scanning for Bluetooth devices…'
+    : st.bt.scanning ? 'Scanning for Bluetooth devices…'
     : 'No devices yet. Tap Scan, and ask your friend to tap "Make me visible".';
-  $('btn-ble-scan').textContent = st.ble.scanning ? 'Stop' : 'Scan';
+  $('btn-bt-scan').textContent = st.bt.scanning ? 'Stop' : 'Scan';
   renderPeers();
 }
 
 function setBleMode(on) {
-  if (on && !bt.available()) { toast('BLE Mode needs an Android device with Bluetooth.'); on = false; }
+  if (on && !bt.available()) { toast('bt Mode needs an Android device with Bluetooth.'); on = false; }
   st.settings.bleMode = on;
   saveSettings();
   st.selected = null;
   if (on) bt.requestPermissions(); // answer arrives as a 'permission' event -> startBle()
-  else { bt.stopScan(); bt.stopServer(); st.ble.scanning = false; st.ble.peers = []; }
+  else { bt.stopScan(); bt.stopServer(); st.bt.scanning = false; st.bt.peers = []; }
   renderBle();
 }
 
 async function startBle() {
   try {
     bt.startServer(await api.getGamePort()); // incoming Bluetooth links get handed to the normal game listener
-    st.ble.peers = [];
+    st.bt.peers = [];
     bt.scan();
   } catch (e) { toast(e); }
   renderBle();
@@ -418,9 +418,9 @@ async function startBle() {
 function upsertBlePeer(d) {
   const name = (d.name || '').trim().slice(0, 32) || d.address;
   const peer = { id: d.address, name, os: d.known ? 'ChesLan' : 'Bluetooth', avatar: null, in_game: false, known: !!d.known };
-  const i = st.ble.peers.findIndex((p) => p.id === d.address);
-  if (i >= 0) st.ble.peers[i] = peer; else st.ble.peers.push(peer);
-  st.ble.peers.sort((a, b) => Number(b.known) - Number(a.known) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  const i = st.bt.peers.findIndex((p) => p.id === d.address);
+  if (i >= 0) st.bt.peers[i] = peer; else st.bt.peers.push(peer);
+  st.bt.peers.sort((a, b) => Number(b.known) - Number(a.known) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
   renderPeers();
 }
 
@@ -430,10 +430,10 @@ window.cheslanBtEvent = (raw) => { // called by BtBridge.kt
   switch (e.type) {
     case 'permission':
       if (e.granted && st.settings.bleMode) void startBle();
-      else if (!e.granted && st.settings.bleMode) { toast('Bluetooth permission / Bluetooth itself is off, so BLE Mode was turned off.'); setBleMode(false); }
+      else if (!e.granted && st.settings.bleMode) { toast('Bluetooth permission / Bluetooth itself is off, so bt Mode was turned off.'); setBleMode(false); }
       break;
     case 'device': upsertBlePeer(e); break;
-    case 'scan': st.ble.scanning = !!e.running; renderBle(); break;
+    case 'scan': st.bt.scanning = !!e.running; renderBle(); break;
     case 'discoverable': toast(e.granted ? 'Visible to nearby devices for 5 minutes.' : 'You did not allow visibility.'); break;
     case 'error': toast(e.message); break;
     default: break;
@@ -441,7 +441,7 @@ window.cheslanBtEvent = (raw) => { // called by BtBridge.kt
 };
 
 async function challengeOverBle() {
-  const dev = st.ble.peers.find((p) => p.id === st.selected);
+  const dev = st.bt.peers.find((p) => p.id === st.selected);
   if (!dev) { toast('That device is gone from the list. Scan again.'); return; }
   await ensureLiveClassifier();
   const port = bt.connect(dev.id); // local port of the bridge to that device (BtBridge.kt)
@@ -450,16 +450,16 @@ async function challengeOverBle() {
 }
 
 function initBle() {
-  const toggle = document.querySelector('.ble-toggle');
+  const toggle = document.querySelector('.bt-toggle');
   if (!IS_ANDROID) { // hides the entire thing for non android
     if (toggle) toggle.hidden = true;
     st.settings.bleMode = false;
     renderBle();
     return;
   }
-  $('chk-ble').addEventListener('change', (e) => setBleMode(e.target.checked));
-  $('btn-ble-scan').addEventListener('click', () => { if (st.ble.scanning) bt.stopScan(); else { st.ble.peers = []; renderPeers(); bt.scan(); } });
-  $('btn-ble-visible').addEventListener('click', () => bt.makeDiscoverable());
+  $('chk-bt').addEventListener('change', (e) => setBleMode(e.target.checked));
+  $('btn-bt-scan').addEventListener('click', () => { if (st.bt.scanning) bt.stopScan(); else { st.bt.peers = []; renderPeers(); bt.scan(); } });
+  $('btn-bt-visible').addEventListener('click', () => bt.makeDiscoverable());
   if (st.settings.bleMode) {
     if (bt.available()) bt.requestPermissions(); else st.settings.bleMode = false;
   }
