@@ -49,23 +49,20 @@ class BtBridge(private val activity: ComponentActivity) {
     private val adapter: BluetoothAdapter? =
         (activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
 
-    private val enableLauncher by lazy {
+    private val enableLauncher =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             emitPermission(adapter?.isEnabled == true)
         }
-    }
 
-    private val permLauncher by lazy {
+    private val permLauncher =
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             afterPermissions()
         }
-    }
 
-    private val discoverLauncher by lazy {
+    private val discoverLauncher =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
             emit(JSONObject().put("type", "discoverable").put("granted", r.resultCode != Activity.RESULT_CANCELED))
         }
-    }
 
     private fun neededPermissions(): Array<String> =
         if (Build.VERSION.SDK_INT >= 31) {
@@ -295,6 +292,7 @@ class BtBridge(private val activity: ComponentActivity) {
             val filter = IntentFilter().apply {
                 addAction(BluetoothDevice.ACTION_FOUND)
                 addAction(BluetoothDevice.ACTION_UUID)
+                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             }
             ContextCompat.registerReceiver(activity, r, filter, ContextCompat.RECEIVER_EXPORTED)
             receiver = r
@@ -313,7 +311,7 @@ class BtBridge(private val activity: ComponentActivity) {
 
     private fun probeNext() {
         if (probing != null) return
-        val d = probeQueue.pollFirst()
+        val d = probeQueue.removeFirstOrNull()
         if (d == null) {
             if (discoveryDone) emit(JSONObject().put("type", "scan").put("running", false))
             return

@@ -128,7 +128,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          npm run tauri -- android build --apk --aab
+          npm run tauri -- android build --apk --aab --verbose
+
+      - name: Upload Gradle reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-reports
+          path: src-tauri/gen/android/app/build/reports
+          if-no-files-found: ignore
 
       - name: Collect outputs
         run: |
