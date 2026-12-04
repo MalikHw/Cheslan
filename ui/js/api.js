@@ -1,4 +1,5 @@
 const T = window.__TAURI__;
+const getBT = () => window.CheslanBt || null;
 const invoke = (cmd, args) => T.core.invoke(cmd, args);
 
 export const api = {
@@ -32,12 +33,12 @@ export const api = {
 export const listen = (ev, fn) => T.event.listen(ev, (e) => fn(e.payload));
 
 export const bt = {
-    available: () => { try { return !!BT && !!BT.isSupported(); } catch { return false; } },
-    requestPermissions: () => BT && BT.requestPermissions(),
-    startServer: (port) => BT && BT.startServer(port),
-    stopServer: () => BT && BT.stopServer(),
-    scan: () => BT && BT.scan(),
-    stopScan: () => BT && BT.stopScan(),
-    makeDiscoverable: () => BT && BT.makeDiscoverable(),
-    connect: (address) => (BT ? BT.connect(address) : 0), // -> local port to hand to challengeBridge (0 = failed)
+    available: () => { try { const BT = getBT(); return !!BT && !!BT.isSupported(); } catch { return false; } },
+    requestPermissions: () => { const BT = getBT(); if (BT) BT.requestPermissions(); },
+    startServer: (port) => { const BT = getBT(); if (BT) BT.startServer(port); },
+    stopServer: () => { const BT = getBT(); if (BT) BT.stopServer(); },
+    scan: () => { const BT = getBT(); if (BT) BT.scan(); },
+    stopScan: () => { const BT = getBT(); if (BT) BT.stopScan(); },
+    makeDiscoverable: () => { const BT = getBT(); if (BT) BT.makeDiscoverable(); },
+    connect: (address) => { const BT = getBT(); return BT ? BT.connect(address) : 0; }, // -> local port to hand to challengeBridge (0 = failed)
 };
