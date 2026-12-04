@@ -450,6 +450,13 @@ async function challengeOverBle() {
 }
 
 function initBle() {
+  const toggle = document.querySelector('.ble-toggle');
+  if (!IS_ANDROID) { // hides the entire thing for non android
+    if (toggle) toggle.hidden = true;
+    st.settings.bleMode = false;
+    renderBle();
+    return;
+  }
   $('chk-ble').addEventListener('change', (e) => setBleMode(e.target.checked));
   $('btn-ble-scan').addEventListener('click', () => { if (st.ble.scanning) bt.stopScan(); else { st.ble.peers = []; renderPeers(); bt.scan(); } });
   $('btn-ble-visible').addEventListener('click', () => bt.makeDiscoverable());

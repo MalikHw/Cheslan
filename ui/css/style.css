@@ -1473,6 +1473,8 @@ body:has(#app.game-layout) .version-btn {
 .ble-text { display: flex; flex-direction: column; min-width: 0; }
 .ble-text small { color: var(--muted); font-size: .75rem; }
 
+.ble-toggle[hidden] { display: none; }
+
 .ble-toggle input {
     position: absolute;
     opacity: 0;
