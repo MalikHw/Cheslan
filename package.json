@@ -1,6 +1,6 @@
 {
     "name": "cheslan",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "private": true,
     "description": "LAN based chess client + game",
     "license": "GPL-3.0-or-later",
