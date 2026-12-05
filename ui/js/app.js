@@ -1465,4 +1465,21 @@ async function init() {
   initUpdater();
 }
 
+// own IP (for connect by IP)
+async function refreshMyIp() {
+  let text = 'Unavailable';
+  try {
+    const ips = await api.getLocalIps();
+    if (Array.isArray(ips) && ips.length) text = ips.join(', ');
+  } catch { /* keep "Unavailable" */ }
+  $('my-ip').textContent = `Your IP: ${text}`;
+}
+
+// game history + saved for later
+const END_LABEL = {
+  checkmate: 'Checkmate', resigned: 'Resignation', timeout: 'Timeout', stalemate: 'Stalemate',
+  draw_agreed: 'Draw agreed', fifty_move: 'Fifty-move rule', threefold: 'Repetition', insufficient: 'Insufficient material',
+};
+
+
 init().catch((e) => { console.error(e); toast('Startup error: ' + (e.message || e)); });

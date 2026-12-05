@@ -9,6 +9,7 @@ pub const MAX_CHAT_CHARS: usize = 500;
 pub const MAX_NAME_CHARS: usize = 24;
 pub const MAX_THUMB_BYTES: usize = 64 * 1024;
 pub const RECONNECT_POLLS: u8 = 10;
+pub const CAP_SAVE: u32 = 1;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct TimeControl {
