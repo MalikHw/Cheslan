@@ -30,7 +30,7 @@ jobs:
 
       - name: Download artifacts
         run: |
-          for name in cheslan-windows cheslan-linux cheslan-macos app-release; do
+          for name in cheslan-windows cheslan-windows-arm64 cheslan-linux cheslan-linux-arm64 cheslan-macos app-release; do
             gh run download "${{ steps.run.outputs.id }}" --name "$name" --dir "artifacts/$name"
           done
           find artifacts -type f
@@ -49,6 +49,10 @@ jobs:
           pick cheslan-linux '*.deb' ChesLan-amd64.deb
           pick cheslan-linux '*.rpm' ChesLan-x86_64.rpm
           pick cheslan-linux '*.AppImage' ChesLan-amd64.AppImage
+          pick cheslan-windows-arm64 '*.exe' ChesLan-arm64-setup.exe
+          pick cheslan-linux-arm64 '*.deb' ChesLan-arm64.deb
+          pick cheslan-linux-arm64 '*.rpm' ChesLan-aarch64.rpm
+          pick cheslan-linux-arm64 '*.AppImage' ChesLan-aarch64.AppImage
           pick cheslan-macos '*.dmg' ChesLan-universal.dmg
           pick app-release '*.apk' cheslan-android.apk
           ls -la release
