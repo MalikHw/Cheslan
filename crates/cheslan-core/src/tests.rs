@@ -167,8 +167,8 @@ fn insufficient_material_cases() {
     assert!(ins("4k3/8/8/8/8/8/8/4K3 w - - 0 1"));
     assert!(ins("4k3/8/8/8/8/8/8/2B1K3 w - - 0 1"));
     assert!(ins("4k3/8/8/8/8/8/8/1N2K3 w - - 0 1"));
-    assert!(ins("4kb2/8/8/8/8/8/8/2B1K3 w - - 0 1")); // same-coloured bishops
-    assert!(!ins("4k3/8/8/8/8/8/8/2B1KB2 w - - 0 1")); // opposite colours
+    assert!(ins("4kb2/8/8/8/8/8/8/2B1K3 w - - 0 1")); // same-colored bishops
+    assert!(!ins("4k3/8/8/8/8/8/8/2B1KB2 w - - 0 1")); // opposite colors
     assert!(!ins("4k3/8/8/8/8/8/8/1N2KN2 w - - 0 1"));
     assert!(!ins("4k3/8/8/8/8/8/P7/4K3 w - - 0 1"));
     assert_eq!(Game::from_fen("4k3/8/8/8/8/8/8/4K3 w - - 0 1").unwrap().outcome(), Outcome::DrawInsufficient);

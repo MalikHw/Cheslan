@@ -47,7 +47,7 @@ const st = {
   settings: { type: '3+2', initial: 10, bonus: 0, color: 'random', boardTheme: 'classic', moveStyle: 'both', classifications: 'none', autoQueen: false , bleMode: false },
 };
 
-// ---------------- game settings (time control + colour) ----------------
+// ---------------- game settings (time control + color) ----------------
 const TYPE_LABEL = { '1+0': 'Bullet 1', '1+1': 'Bullet 1+1', '2+1': 'Bullet 2+1', '3+0': 'Blitz 3', '3+2': 'Blitz 3+2', '5+0': 'Blitz 5', '10+0': 'Rapid 10', '10+5': 'Rapid 10+5', '15+10': 'Rapid 15+10' };
 const COLOR_LABEL = { white: 'White', black: 'Black', random: 'Random' };
 const BOARD_THEMES = {
@@ -505,7 +505,7 @@ function playerRow(p) {
 function colorLineForIncoming(pref) {
   if (pref === 'white') return 'You play Black';
   if (pref === 'black') return 'You play White';
-  return 'Colours are random';
+  return 'colors are random';
 }
 
 function syncPhaseDialogs(ph) {
@@ -714,7 +714,7 @@ function renderGame() {
   if (s.rematch_in && s.end) {
   showModal('rematch-in', () => [
     h('h2', { text: 'Rematch?' }),
-    h('p', { class: 'sub', text: `${s.opponent.name} wants a rematch (colours swap).` }),
+    h('p', { class: 'sub', text: `${s.opponent.name} wants a rematch (colors swap).` }),
     h('div', { class: 'btn-grid' },
     btn('Decline', () => api.respondRematch(false).catch(toast)),
     btn('Accept', () => api.respondRematch(true).catch(toast), 'btn primary')),

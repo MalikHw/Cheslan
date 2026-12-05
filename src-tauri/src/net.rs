@@ -396,7 +396,7 @@ pub async fn challenge_addr_named(sh: Arc<Shared>, addr: SocketAddr, name: Strin
 async fn do_challenge(sh: Arc<Shared>, addr: SocketAddr, who: PlayerDto, tc: TimeControl, color: String, pgn: Option<String>) -> Result<(), String> {
     tc.validate()?;
     if !valid_color_pref(&color) {
-        return Err("Bad colour choice.".into());
+        return Err("Bad color choice.".into());
     }
     let stream = timeout(Duration::from_secs(4), TcpStream::connect(addr))
         .await

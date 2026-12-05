@@ -36,7 +36,7 @@ impl GameSettings {
         let tc = TimeControl { initial_ms: self.initial_ms, bonus_ms: self.bonus_ms };
         tc.validate()?;
         if !valid_color_pref(&self.color) {
-            return Err("Bad colour choice.".into());
+            return Err("Bad color choice.".into());
         }
         let pgn = match self.pgn.as_deref().map(str::trim) {
             Some(t) if !t.is_empty() => {
