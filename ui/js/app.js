@@ -1481,5 +1481,205 @@ const END_LABEL = {
   draw_agreed: 'Draw agreed', fifty_move: 'Fifty-move rule', threefold: 'Repetition', insufficient: 'Insufficient material',
 };
 
+const connLabel = (via) => (via === 'bluetooth' ? 'Bluetooth' : 'LAN');
+const fmtWhen = (t) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const moveCount = (ply) => Math.ceil(ply / 2);
+
+function replayLine(end, myColor) {
+  if (!end) return 'Unfinished game';
+  const res = end.winner ? (end.winner === myColor ? 'You won' : 'You lost') : 'Draw';
+  return `${res} · ${END_LABEL[end.kind] || end.kind}`;
+}
+
+async function recordEnd(s) {
+  try {
+    const pgn = await api.getPgn();
+    const base = { id: uid(), t: Date.now(), pgn, ply: s.ply, my_color: s.my_color, via: s.via, opp: { id: s.opponent.id, name: s.opponent.name, os: s.opponent.os } };
+    if (s.end.kind === 'saved') {
+      const tc = { initial_ms: s.clock ? s.clock.initial_ms : 0, bonus_ms: s.clock ? s.clock.bonus_ms : 0 };
+      if (saved.add({ ...base, tc })) toast('Game saved. Continue it from Game settings → Saved For Later.');
+      else toast('Could not save the game on this device.');
+    } else if (!history.add({ ...base, end: { kind: s.end.kind, winner: s.end.winner } })) {
+      toast('Could not store this game in your history.');
+    }
+  } catch (e) { toast('Could not store the game: ' + (e && e.message ? e.message : e)); }
+}
+
+function openHistory() {
+  let armed = false, timer = 0;
+  const m = showModal('history', () => {
+    const list = history.list();
+    return [
+      h('header', { class: 'settings-modal-header' },
+        h('h2', { text: 'Game history' }),
+        btn('Close', () => closeModal('history'))),
+      list.length
+        ? h('div', { class: 'hist-list' }, list.map((e) => h('button', { class: 'hist-item', type: 'button', onclick: () => openHistoryGame(e) },
+          h('strong', { text: `${e.opp.name} · ${e.opp.os} · ${connLabel(e.via)}` }),
+          h('small', { class: 'muted', text: `${replayLine(e.end, e.my_color)} · ${moveCount(e.ply)} moves · ${fmtWhen(e.t)}` }))))
+        : h('p', { class: 'muted', text: 'No games yet. Finished games show up here.' }),
+      list.length ? btn(armed ? 'Tap again to clear everything' : 'Clear history', () => {
+        if (!armed) {
+          armed = true;
+          clearTimeout(timer);
+          timer = setTimeout(() => { armed = false; if (isOpen('history')) m.render(); }, 3000);
+        } else { clearTimeout(timer); armed = false; history.clear(); }
+        m.render();
+      }, armed ? 'btn danger' : 'btn') : null,
+    ];
+  }, { cardClass: 'history-modal', backdropClose: true, onClose: () => clearTimeout(timer) });
+}
+
+async function openHistoryGame(e) {
+  try { await api.openReplay(e); closeModal('history'); } catch (err) { toast(err); }
+}
+
+function renderSavedPicker() {
+  const list = saved.list();
+  const sel = $('sel-saved');
+  sel.replaceChildren(
+    h('option', { value: '', text: list.length ? 'None (new game)' : 'Nothing saved yet' }),
+    ...list.map((e) => h('option', { value: e.id, text: `vs ${e.opp.name} · ${moveCount(e.ply)} moves · ${fmtWhen(e.t)}` })));
+  if (st.savedPick && !list.some((e) => e.id === st.savedPick.id)) clearSavedPick();
+  sel.value = st.savedPick ? st.savedPick.id : '';
+  sel.disabled = list.length === 0;
+  $('btn-saved-del').hidden = !st.savedPick;
+}
+
+function pickSaved(id) {
+  const entry = id ? saved.list().find((e) => e.id === id) : null;
+  if (!entry) { clearSavedPick(); return; }
+  if (!st.savedPick) {
+    const { type, initial, bonus, color } = st.settings;
+    st.savedPrev = { type, initial, bonus, color };
+    st.savedPgnPrev = $('in-pgn').value;
+  }
+  st.savedPick = entry;
+  const { initial_ms: im = 0, bonus_ms: bm = 0 } = entry.tc || {};
+  if (!im) st.settings.type = 'none';
+  else {
+    const key = `${im / 60000}+${bm / 1000}`;
+    if (TYPE_LABEL[key]) st.settings.type = key;
+    else { st.settings.type = 'custom'; st.settings.initial = Math.max(1, Math.min(120, Math.round(im / 60000))); st.settings.bonus = Math.max(0, Math.min(60, Math.round(bm / 1000))); }
+  }
+  st.settings.color = entry.my_color === 'black' ? 'black' : 'white';
+  $('in-pgn').value = entry.pgn;
+  const peer = !st.settings.bleMode && entry.opp.id ? st.peers.find((p) => p.id === entry.opp.id) : null;
+  if (peer) { st.selected = peer.id; renderPeers(); }
+  renderSettings();
+  renderSavedPicker();
+}
+
+// puts type / color / PGN back to what they were before a saved game was picked
+function clearSavedPick() {
+  if (!st.savedPick) return;
+  if (st.savedPrev) Object.assign(st.settings, st.savedPrev);
+  $('in-pgn').value = st.savedPgnPrev || '';
+  st.savedPick = null;
+  st.savedPrev = null;
+  st.savedPgnPrev = '';
+  renderSettings();
+  renderSavedPicker();
+}
+
+// keyboard move entry ("e4", "Nf3", "nxd7", "O-O", "e7e8q" + Enter)
+const MOVE_CHAR = /^[a-hxXoObBnNrRqQkK0-8=+#-]$/;
+const PIECE_KIND = { n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const PROMO_KIND = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' };
+const fileIdx = (c) => c.charCodeAt(0) - 97;
+const squareIdx = (name) => fileIdx(name[0]) + (Number(name[1]) - 1) * 8;
+
+function setMoveText(v, bad = false) {
+  st.moveText = v;
+  st.moveBad = bad;
+  const box = $('move-entry');
+  $('move-entry-text').textContent = v;
+  box.hidden = !v;
+  box.classList.remove('bad');
+  if (bad) { void box.offsetWidth; box.classList.add('bad'); }
+}
+
+// -> { from, to, targets } - { error }
+function resolveTypedMove(s, raw) {
+  const legal = s.legal;
+  const kindAt = (sq) => (pieceAt(s, sq) || {}).kind;
+  const result = (moves) => {
+    const pairs = new Set(moves.map((m) => m.from * 64 + m.to));
+    if (pairs.size === 0) return null;
+    if (pairs.size > 1) return { error: 'Ambiguous move: add the file or rank (e.g. Nbd2).' };
+    return { from: moves[0].from, to: moves[0].to, targets: moves };
+  };
+  const attempt = (text) => {
+    let m = /^([a-h][1-8])-?([a-h][1-8])=?([qrbn])?$/.exec(text); // e2e4, e2-e4, e7e8q
+    if (m) {
+      const from = squareIdx(m[1]), to = squareIdx(m[2]);
+      return result(legal.filter((x) => x.from === from && x.to === to && (!m[3] || x.promo === PROMO_KIND[m[3]])));
+    }
+    m = /^[oO0]-?[oO0](-?[oO0])?$/.exec(text); // castling
+    if (m) {
+      const toFile = m[1] ? 2 : 6;
+      return result(legal.filter((x) => kindAt(x.from) === 'king' && (x.from & 7) === 4 && (x.to & 7) === toFile && (x.from >> 3) === (x.to >> 3)));
+    }
+    const match = (kind, fFile, fRank, to, promo) => result(legal.filter((x) =>
+      kindAt(x.from) === kind && x.to === to
+      && (fFile == null || (x.from & 7) === fFile)
+      && (fRank == null || (x.from >> 3) === fRank)
+      && (kind !== 'pawn' || fFile != null || (x.from & 7) === (x.to & 7)) // plain pawn move = push
+      && (!promo || x.promo === PROMO_KIND[promo])));
+    const parts = (re) => {
+      const r = re.exec(text);
+      return r ? r : null;
+    };
+    const pawnRe = /^([a-h])?([1-8])?[x:-]?([a-h][1-8])=?([QRBNqrbn])?$/;
+    const pieceRe = /^([NBRQKnbrqk])([a-h])?([1-8])?[x:-]?([a-h][1-8])=?([QRBNqrbn])?$/;
+    let out = null;
+    if (text[0] !== 'B') { // lowercase "b" may be the b-file: try the pawn reading first
+      const p = parts(pawnRe);
+      if (p) {
+        let fFile = p[1] ? fileIdx(p[1]) : null, fRank = p[2] ? Number(p[2]) - 1 : null;
+        if (fFile == null && fRank != null) { fRank = null; } // "4e5" makes no sense for pawns
+        out = match('pawn', fFile, fRank, squareIdx(p[3]), p[4] && p[4].toLowerCase());
+        if (out) return out;
+      }
+    }
+    const q = parts(pieceRe);
+    if (q) {
+      out = match(PIECE_KIND[q[1].toLowerCase()] || 'king', q[2] ? fileIdx(q[2]) : null, q[3] ? Number(q[3]) - 1 : null, squareIdx(q[4]), q[5] && q[5].toLowerCase());
+      if (out) return out;
+    }
+    return null;
+  };
+  const text = raw.replace(/[+#!?]+$/, '');
+  const r = attempt(text) || attempt(text.toLowerCase()); // caps lock friendly
+  return r || { error: `No legal move "${raw}".` };
+}
+
+async function submitTypedMove() {
+  const s = st.session;
+  const text = st.moveText;
+  if (!s || !text) return;
+  const bad = (msg) => { setMoveText(text, true); toast(msg); };
+  if (s.end) return bad('The game is over.');
+  if (!s.connected) return bad('Opponent is disconnected.');
+  if (st.viewPly !== s.ply) return bad('Go to the latest move first.');
+  if (s.turn !== s.my_color) return bad("It's not your turn.");
+  const r = resolveTypedMove(s, text);
+  if (r.error) return bad(r.error);
+  setMoveText('');
+  await playMove(r.from, r.to, r.targets, null);
+}
+
+function onMoveKey(e) {
+  const s = st.session;
+  if (!s || s.spectator || $('screen-game').hidden) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+  if ($('modal-root').childElementCount) return; // dialogs own the keyboard
+  if (e.key === 'Enter') { if (st.moveText) { e.preventDefault(); void submitTypedMove(); } return; }
+  if (e.key === 'Escape') { if (st.moveText) { e.preventDefault(); setMoveText(''); } return; }
+  if (e.key === 'Backspace') { if (st.moveText) { e.preventDefault(); setMoveText(st.moveText.slice(0, -1)); } return; }
+  if (e.key.length === 1 && MOVE_CHAR.test(e.key) && st.moveText.length < 12) { e.preventDefault(); setMoveText(st.moveText + e.key); }
+}
 
 init().catch((e) => { console.error(e); toast('Startup error: ' + (e.message || e)); });
