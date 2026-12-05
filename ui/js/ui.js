@@ -73,3 +73,31 @@ export function closeAllExcept(keys = []) {
 }
 
 export const btn = (label, onclick, cls = 'btn', extra = {}) => h('button', { class: cls, type: 'button', onclick, ...extra }, label);
+
+export function holdButton(label, { ms = 3000, hint = '', onComplete, cls = 'btn danger', disabled = false } = {}) {
+  const b = h('button', { class: `${cls} hold-btn`, type: 'button', disabled, style: `--hold-ms:${ms}ms` },
+    h('span', { class: 'hold-dim', 'aria-hidden': 'true' }),
+    h('span', { class: 'hold-fill', 'aria-hidden': 'true' }),
+    h('span', { class: 'hold-label', text: label }));
+  let timer = 0, active = false;
+  const cancel = () => { clearTimeout(timer); timer = 0; active = false; b.classList.remove('holding'); };
+  const start = () => {
+    if (active || b.disabled) return;
+    active = true;
+    if (hint) toast(hint);
+    b.classList.add('holding');
+    timer = setTimeout(() => { cancel(); b.classList.add('done'); if (onComplete) onComplete(); }, ms);
+  };
+  const inside = (e) => {
+    const r = b.getBoundingClientRect();
+    return e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top - 8 && e.clientY <= r.bottom + 8;
+  };
+  b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button !== 0) return; start(); });
+  b.addEventListener('pointermove', (e) => { if (active && !inside(e)) cancel(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, cancel);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } });
+  b.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') cancel(); });
+  b.addEventListener('blur', cancel);
+  return b;
+}
