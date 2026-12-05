@@ -45,3 +45,7 @@ pub fn sacrifice_cp(fen: &str, uci: &str) -> i32 {
     let q = qsearch(&c, -100_000, 100_000, 8);
     -q - before
 }
+
+pub fn legal_count(fen: &str) -> usize {
+    Position::from_fen(fen).map(|p| p.legal_moves().len()).unwrap_or(0)
+}

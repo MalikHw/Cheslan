@@ -8,13 +8,13 @@
         "tauri": "tauri",
         "dev": "tauri dev",
         "build": "tauri build",
-        "icons": "tauri icon assets/app-icon.png",
+        "icons": "tauri icon assets/app-icon.svg",
         "android:init": "npm run icons && tauri android init && npm run android:overlay",
         "android:build": "tauri android build --apk --aab",
         "test": "cargo test -p cheslan-core",
         "build:mac": "tauri build --target universal-apple-darwin",
         "mac:targets": "rustup target add aarch64-apple-darwin x86_64-apple-darwin",
-        "android:overlay": "node -e \"const f=require('fs');f.cpSync('android-assets','src-tauri/gen/android',{recursive:true});f.cpSync('src-tauri/icons/android','src-tauri/gen/android/app/src/main/res',{recursive:true})\""
+        "android:overlay": "node scripts/android-overlay.mjs"
     },
     "devDependencies": {
         "@tauri-apps/cli": "^2.13.0"
