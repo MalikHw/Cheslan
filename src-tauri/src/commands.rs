@@ -4,12 +4,96 @@ use cheslan_core::{eco, game::{Game, Outcome}, review, types::*};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::{
-    net::{IpAddr, SocketAddr},
-    sync::Arc,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    sync::{atomic::Ordering, Arc},
 };
 use tauri::State;
 
 type Sh<'a> = State<'a, Arc<Shared>>;
+
+// smol helpers
+
+fn game_port(sh: &Shared) -> u16 {
+    sh.game_port.load(Ordering::SeqCst)
+}
+
+fn parse_color(s: &str) -> Option<Color> {
+    match s {
+        "white" => Some(Color::White),
+        "black" => Some(Color::Black),
+        _ => None,
+    }
+}
+
+fn pick_challenger_color(pref: &str) -> Color {
+    parse_color(pref).unwrap_or_else(|| if rand::thread_rng().gen::<bool>() { Color::White } else { Color::Black })
+}
+
+/// "192.168.1.20" or "192.168.1.20:47475" = socket address (default game port)
+fn parse_peer_addr(addr: &str) -> Result<SocketAddr, String> {
+    let addr = addr.trim();
+    if let Ok(sa) = addr.parse::<SocketAddr>() {
+        Ok(sa)
+    } else if let Ok(ip) = addr.parse::<IpAddr>() {
+        Ok(SocketAddr::new(ip, GAME_PORT))
+    } else {
+        Err("Enter an IPv4 address such as 192.168.1.20 (optionally :port).".into())
+    }
+}
+
+fn local_ipv4s() -> Vec<Ipv4Addr> {
+    let mut v: Vec<Ipv4Addr> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.ip() {
+            IpAddr::V4(a) if !a.is_loopback() && !a.is_link_local() && !a.is_unspecified() => Some(a),
+            _ => None,
+        })
+        .collect();
+    v.sort_by_key(|a| !a.is_private());
+    v.dedup();
+    v
+}
+
+fn clear_requests(s: &mut Session) {
+    s.draw_in = false;
+    s.draw_out = false;
+    s.save_in = false;
+    s.save_out = false;
+}
+
+fn finish_saved(s: &mut Session) {
+    s.finish(GameEnd { kind: EndKind::Saved, winner: None });
+}
+
+fn pgn_result(end: Option<GameEnd>) -> &'static str {
+    match end {
+        Some(e) if e.kind == EndKind::Saved => "*",
+        Some(GameEnd { winner: Some(Color::White), .. }) => "1-0",
+        Some(GameEnd { winner: Some(Color::Black), .. }) => "0-1",
+        Some(_) => "1/2-1/2",
+        None => "*",
+    }
+}
+
+fn final_state(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Checkmate { .. } => "mate",
+        Outcome::Stalemate | Outcome::DrawFiftyMove | Outcome::DrawThreefold | Outcome::DrawInsufficient => "draw",
+        Outcome::Ongoing => "none",
+    }
+}
+
+fn replay_end(kind: Option<&str>, winner: Option<Color>) -> Option<GameEnd> {
+    match kind {
+        Some("resigned") => Some(GameEnd { kind: EndKind::Resigned, winner }),
+        Some("timeout") => Some(GameEnd { kind: EndKind::Timeout, winner }),
+        Some("draw_agreed") => Some(GameEnd { kind: EndKind::DrawAgreed, winner: None }),
+        _ => None,
+    }
+}
+
+// DTOs
 
 #[derive(Serialize)]
 pub struct ProfileDto {
@@ -24,9 +108,9 @@ pub struct GameSettings {
     // 0 = no timer
     pub initial_ms: u64,
     pub bonus_ms: u64,
-    // "white" / "black" / "random" (the challenger's color)
+    // "white" / "black" / "random" (the guest's color)
     pub color: String,
-    // Optional PGN to start the game from.
+    // optional PGN to start the game from
     #[serde(default)]
     pub pgn: Option<String>,
 }
@@ -36,7 +120,7 @@ impl GameSettings {
         let tc = TimeControl { initial_ms: self.initial_ms, bonus_ms: self.bonus_ms };
         tc.validate()?;
         if !valid_color_pref(&self.color) {
-            return Err("Bad color choice.".into());
+            return Err("Bad colour choice.".into());
         }
         let pgn = match self.pgn.as_deref().map(str::trim) {
             Some(t) if !t.is_empty() => {
@@ -77,6 +161,8 @@ pub struct ReviewPly {
     pub after_state: &'static str,
     pub sac_cp: i32,
     pub book: bool,
+    // number of legal moves before this ply (1 = forced move)
+    pub legal_count: usize,
 }
 
 #[tauri::command]
@@ -140,21 +226,14 @@ pub async fn spectate(sh: Sh<'_>, peer_id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn challenge_ip(sh: Sh<'_>, addr: String, settings: GameSettings) -> Result<(), String> {
     let (tc, color, pgn) = settings.parse()?;
-    let addr = addr.trim();
-    let sa = if let Ok(sa) = addr.parse::<SocketAddr>() {
-        sa
-    } else if let Ok(ip) = addr.parse::<IpAddr>() {
-        SocketAddr::new(ip, GAME_PORT)
-    } else {
-        return Err("Enter an IPv4 address such as 192.168.1.20 (optionally :port).".into());
-    };
+    let sa = parse_peer_addr(&addr)?;
     net::challenge_addr(sh.inner().clone(), sa, tc, color, pgn).await
 }
 
 // port of the local game listener. The Android Bluetooth bridge forwards incoming RFCOMM links to it
 #[tauri::command]
 pub fn get_game_port(sh: Sh<'_>) -> u16 {
-    sh.game_port.load(std::sync::atomic::Ordering::SeqCst)
+    game_port(&sh)
 }
 
 // desktop Bluetooth Mode (Windows + Linux, see btdesk/). Results come back as bt-event events
@@ -168,7 +247,7 @@ pub async fn bt_prepare(bt: Bt<'_>) -> Result<bool, ()> { Ok(bt.prepare().await)
 
 #[tauri::command]
 pub async fn bt_start_server(bt: Bt<'_>, sh: Sh<'_>) -> Result<(), String> {
-    bt.start_server(sh.game_port.load(std::sync::atomic::Ordering::SeqCst)).await
+    bt.start_server(game_port(&sh)).await
 }
 
 #[tauri::command]
@@ -207,15 +286,13 @@ pub fn respond_challenge(sh: Sh<'_>, accept: bool) -> Result<(), String> {
         let Phase::Incoming(opp) = inner.phase.clone() else { return Err("No pending challenge.".into()) };
         if accept {
             let (tc, pref) = inner.pending.take().unwrap_or((TimeControl::default(), "random".into()));
-            let challenger = match pref.as_str() {
-                "white" => Color::White,
-                "black" => Color::Black,
-                _ => if rand::thread_rng().gen::<bool>() { Color::White } else { Color::Black },
-            };
+            let challenger = pick_challenger_color(&pref);
             let me = sh.me_dto(inner);
             let wire = sh.wire_profile(inner);
             let sid = random_alnum(16);
             let mut sess = Session::new(me, opp, challenger.opp(), 1, tc, sid.clone(), false);
+            sess.peer_caps = inner.pending_caps;
+            sess.via = inner.pending_via;
             if let Some(pgn) = inner.pending_pgn.take() {
                 if let Ok(game) = Game::from_pgn(&pgn) {
                     sess.with_game(game);
@@ -223,7 +300,7 @@ pub fn respond_challenge(sh: Sh<'_>, accept: bool) -> Result<(), String> {
             }
             inner.session = Some(sess);
             inner.phase = Phase::Playing;
-            send(inner, Msg::Accept { your_color: challenger, profile: wire, tc, sid });
+            send(inner, Msg::Accept { your_color: challenger, profile: wire, tc, sid, caps: CAP_SAVE });
         } else {
             send(inner, Msg::Decline);
             inner.link = None;
@@ -286,8 +363,7 @@ pub fn make_move(sh: Sh<'_>, uci: String) -> Result<SessionDto, String> {
     let ply_before = s.game.moves.len();
     let mover = s.my_color;
     s.game.play(m)?;
-    s.draw_in = false;
-    s.draw_out = false;
+    clear_requests(s);
     s.after_move(mover, ply_before, None);
     let clock_ms = s.my_clock_report();
     let dto = s.dto();
@@ -353,21 +429,90 @@ pub fn respond_draw(sh: Sh<'_>, accept: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn request_save(sh: Sh<'_>) -> Result<(), String> {
+    with_live_session(sh.inner(), |s, _| {
+        if s.end().is_some() || !s.connected || s.save_out || s.game.moves.is_empty() || s.peer_caps & CAP_SAVE == 0 {
+            return None;
+        }
+        if s.save_in {
+            // both sides asked at once: that's an agreement
+            s.save_in = false;
+            finish_saved(s);
+            return Some(Msg::SaveAccept);
+        }
+        s.save_out = true;
+        Some(Msg::SaveReq)
+    })
+}
+
+#[tauri::command]
+pub fn respond_save(sh: Sh<'_>, accept: bool) -> Result<(), String> {
+    with_live_session(sh.inner(), |s, _| {
+        if !s.save_in || s.end().is_some() {
+            return None;
+        }
+        s.save_in = false;
+        if accept {
+            finish_saved(s);
+            Some(Msg::SaveAccept)
+        } else {
+            Some(Msg::SaveDecline)
+        }
+    })
+}
+
+#[tauri::command]
+pub fn get_local_ips(sh: Sh<'_>) -> Vec<String> {
+    let port = game_port(&sh);
+    local_ipv4s()
+        .into_iter()
+        .take(3)
+        .map(|a| if port == GAME_PORT { a.to_string() } else { format!("{a}:{port}") })
+        .collect()
+}
+
+// open a finished game from the local history as a read-only replay
+#[tauri::command]
+pub fn open_replay(sh: Sh<'_>, pgn: String, my_color: String, opp_name: String, opp_os: String, via: String, end_kind: Option<String>, end_winner: Option<String>) -> Result<(), String> {
+    let game = Game::from_pgn(&pgn)?;
+    let my = parse_color(&my_color).ok_or("Bad colour.".to_string())?;
+    let forced = replay_end(end_kind.as_deref(), end_winner.as_deref().and_then(parse_color));
+    let via: &'static str = if via == "bluetooth" { "bluetooth" } else { "lan" };
+    {
+        let mut g = sh.inner.lock().unwrap();
+        let inner = &mut *g;
+        if !matches!(inner.phase, Phase::Idle) {
+            return Err("Finish or cancel the current challenge first.".into());
+        }
+        let me = sh.me_dto(inner);
+        let opp = PlayerDto { id: String::new(), name: peer_name(&opp_name), os: clean_os(&opp_os), avatar: None, in_game: false };
+        inner.session = Some(Session::new_replay(me, opp, my, game, forced, via));
+        inner.phase = Phase::Replay;
+    }
+    sh.emit_state();
+    Ok(())
+}
+
+#[tauri::command]
 pub fn send_chat(sh: Sh<'_>, text: String) -> Result<String, String> {
     let t = clean_text(&text, MAX_CHAT_CHARS);
     if t.is_empty() {
         return Err("Empty message.".into());
     }
     let g = sh.inner.lock().unwrap();
-    if g.session.as_ref().map(|s| s.connected) != Some(true) {
+    let session = g.session.as_ref();
+    if session.is_some_and(|s| s.replay) {
+        return Err("Chat isn't available in a replay.".into());
+    }
+    if !session.is_some_and(|s| s.connected) {
         return Err("Opponent is disconnected.".into());
     }
-    if g.session.as_ref().map(|s| s.spectator).unwrap_or(false) {
+    if session.is_some_and(|s| s.spectator) {
         // spectators talk to the host, who relays to everyone
         send(&g, Msg::GroupChat { from: String::new(), text: t.clone() });
     } else {
         send(&g, Msg::Chat { text: t.clone() });
-        let from = g.session.as_ref().map(|s| s.me.name.clone()).unwrap_or_default();
+        let from = session.map(|s| s.me.name.clone()).unwrap_or_default();
         fan_out(&g, &Msg::GroupChat { from, text: t.clone() }, None);
     }
     Ok(t)
@@ -429,14 +574,7 @@ pub fn get_pgn(sh: Sh<'_>) -> Result<String, String> {
     let g = sh.inner.lock().unwrap();
     let s = g.session.as_ref().ok_or("No game.".to_string())?;
     let (w, b) = if s.my_color == Color::White { (&s.me.name, &s.opp.name) } else { (&s.opp.name, &s.me.name) };
-    let result = match s.end() {
-        Some(e) => match e.winner {
-            Some(Color::White) => "1-0",
-            Some(Color::Black) => "0-1",
-            None => "1/2-1/2",
-        },
-        None => "*",
-    };
+    let result = pgn_result(s.end());
     Ok(s.game.pgn(w, b, result))
 }
 
@@ -445,11 +583,7 @@ pub fn get_review_input(sh: Sh<'_>) -> Result<Vec<ReviewPly>, String> {
     let g = sh.inner.lock().unwrap();
     let s = g.session.as_ref().ok_or("No game.".to_string())?;
     let game = &s.game;
-    let last_state = match game.outcome() {
-        Outcome::Checkmate { .. } => "mate",
-        Outcome::Stalemate | Outcome::DrawFiftyMove | Outcome::DrawThreefold | Outcome::DrawInsufficient => "draw",
-        Outcome::Ongoing => "none",
-    };
+    let last_state = final_state(game.outcome());
     let n = game.moves.len();
     Ok(game
         .moves
@@ -466,6 +600,7 @@ pub fn get_review_input(sh: Sh<'_>) -> Result<Vec<ReviewPly>, String> {
                 fen_after,
                 after_state: if i + 1 == n { last_state } else { "none" },
                 book: eco::contains(&game.keys()[i + 1]),
+                legal_count: review::legal_count(&r.fen_before),
             }
         })
         .collect())
