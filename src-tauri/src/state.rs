@@ -221,6 +221,8 @@ pub struct Inner {
     pub pending: Option<(TimeControl, String)>,
     /// PGN the pending challenge starts from (validated).
     pub pending_pgn: Option<String>,
+    pub pending_caps: u32,
+    pub pending_via: &'static str,
     pub peer_addr: Option<SocketAddr>,
     pub spectators: Vec<SpecLink>,
 }
@@ -631,9 +633,9 @@ impl Session {
         self.forced = None;
         self.draw_in = false;
         self.draw_out = false;
-        self.rematch_in = false;
-        self.rematch_out = false;
-        self.rematch_in = false;
+        self.save_in = false;
+        self.save_out = false;
+        self.savh_in = false;
         self.rematch_out = false;
         self.game_no += 1;
     }
