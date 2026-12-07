@@ -635,7 +635,7 @@ impl Session {
         self.draw_out = false;
         self.save_in = false;
         self.save_out = false;
-        self.savh_in = false;
+        self.save_in = false;
         self.rematch_out = false;
         self.game_no += 1;
     }
