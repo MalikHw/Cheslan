@@ -4,6 +4,7 @@ import { api, bt, listen } from './api.js';
 import { openCropper } from './crop.js';
 import { createLiveClassifier, runReview, CLASSES } from './review.js';
 import { h, btn, toast, setAvatar, showModal, closeModal, isOpen, closeAllExcept, holdButton } from './ui.js';
+import { history, saved, uid } from './store.js';
 
 const $ = (id) => document.getElementById(id);
 const PIECE_DIR = 'assets/pieces/'; // files: white|black + pawn|knight|bishop|rook|queen|king + .svg
@@ -83,7 +84,7 @@ const MOVE_CLASS_META = {
   great: { label: 'Great' },
   brilliant: { label: 'Brilliant' },
   forced: { label: 'Forced' },
-  forced: { label: 'Checkmate' },
+  checkmate: { label: 'Checkmate' },
 };
 
 // ---------------- vibration (Android) ----------------
@@ -459,6 +460,7 @@ async function challengeOverBle() {
   const port = bt.connect(dev.id); // local port of the bridge to that device (BtBridge.kt)
   if (!port) { toast('Could not open a Bluetooth link.'); return; }
   await api.challengeBridge(port, dev.name, getSettings());
+  clearSavedPick();
 }
 
 async function initBle() {
@@ -504,6 +506,7 @@ async function onConnectIp() {
   await saveProfile();
   await ensureLiveClassifier();
   await api.challengeIp($('in-ip').value, getSettings());
+  clearSavedPick();
   } catch (e) { toast(e); }
 }
 

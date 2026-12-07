@@ -57,7 +57,6 @@ jobs:
               target/release/bundle/deb/*.deb
               target/release/bundle/rpm/*.rpm
               target/release/bundle/appimage/*.AppImage
-      args: --target aarc
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

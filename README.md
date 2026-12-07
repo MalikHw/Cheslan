@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/app-icon.png" alt="icon" width="150" height="150">
+<img src="assets/app-icon.svg" alt="icon" width="150" height="150">
 
 # ChesLan
 
@@ -34,7 +34,7 @@ cheslan/
 - src-tauri/             Tauri app + networking (Rust)
 - ui/                    frontend (HTML, CSS, JS, assets, Stockfish)
 - android-assets/        Android files
-- assets/app-icon.png    source icon for all platforms
+- assets/app-icon.svg    source icon for all platforms
 - .github/workflows/     CI builds
 ```
 
@@ -81,7 +81,7 @@ Download per your platform. then Run/follow the instructions.
 ### Desktop
 ```bash
 npm ci
-npm run icons # generate app icons from assets/app-icon.png
+npm run icons # generate app icons from assets/app-icon.svg
 npm run dev # run in development
 npm run build # production build for your current OS
 ```

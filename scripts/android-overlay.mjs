@@ -59,6 +59,7 @@ const INHERITED = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-opacit
 const UNSUPPORTED_ATTR = ['transform', 'style', 'class', 'clip-path', 'mask', 'filter'];
 
 function svgToVectorDrawable(svg) {
+  svg = svg.replace(/<metadata[\s\S]*?<\/metadata>/g, '');
   const root = /<svg\b([^>]*)>/.exec(svg);
   if (!root) throw new Error('No <svg> element found.');
   const ra = attrs(root[1]);
