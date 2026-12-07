@@ -3,7 +3,7 @@
 import { api, bt, listen } from './api.js';
 import { openCropper } from './crop.js';
 import { createLiveClassifier, runReview, CLASSES } from './review.js';
-import { h, btn, toast, setAvatar, showModal, closeModal, isOpen, closeAllExcept } from './ui.js';
+import { h, btn, toast, setAvatar, showModal, closeModal, isOpen, closeAllExcept, holdButton } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const PIECE_DIR = 'assets/pieces/'; // files: white|black + pawn|knight|bishop|rook|queen|king + .svg
@@ -44,6 +44,12 @@ const st = {
   viewPly: 0,
   checkAnimSq: null,
   connectionWasLost: false,
+  recordedFor: 0, // game_no already written to history / saved games
+  savedPick: null, // "Saved For Later" entry chosen in the lobby settings
+  savedPrev: null, // type/colour/PGN to restore once it is cleared
+  savedPgnPrev: '',
+  moveText: '', // keyboard move entry buffer
+  moveBad: false,
   settings: { type: '3+2', initial: 10, bonus: 0, color: 'random', boardTheme: 'classic', moveStyle: 'both', classifications: 'none', autoQueen: false , bleMode: false },
 };
 
@@ -77,6 +83,7 @@ const MOVE_CLASS_META = {
   great: { label: 'Great' },
   brilliant: { label: 'Brilliant' },
   forced: { label: 'Forced' },
+  forced: { label: 'Checkmate' },
 };
 
 // ---------------- vibration (Android) ----------------
@@ -213,7 +220,10 @@ function loadSettings() {
     if (typeof st.settings.bleMode !== 'boolean') st.settings.bleMode = false;
   } catch {} // ignore
 }
-function saveSettings() { try { localStorage.setItem('cheslan.settings', JSON.stringify(st.settings)); } catch { /* ignore */ } }
+function saveSettings() {
+  const out = st.savedPick ? { ...st.settings, ...st.savedPrev } : st.settings;
+  try { localStorage.setItem('cheslan.settings', JSON.stringify(out)); } catch { /* ignore */ }
+}
 
 function applyPreferences() {
   const theme = BOARD_THEMES[st.settings.boardTheme] || BOARD_THEMES.classic;
@@ -334,6 +344,7 @@ function showScreen(name) {
   $('screen-lobby').hidden = name !== 'lobby';
   $('screen-game').hidden = name !== 'game';
   $('app').classList.toggle('game-layout', name === 'game');
+  $('btn-history').hidden = name !== 'lobby';
 }
 
 // ---------------- lobby / onboarding ----------------
@@ -379,6 +390,7 @@ async function onConfirm() {
   if (target && target.in_game) { askSpectate(target); return; }
   await ensureLiveClassifier();
   await api.challenge(st.selected, getSettings());
+  clearSavedPick();
   } catch (e) { toast(e); }
 }
 
@@ -390,7 +402,7 @@ function renderBle() {
   $('ip-box').hidden = on;
   $('peers-title').textContent = on ? 'Nearby ChesLan players (Bluetooth)' : 'Players on your network';
   $('peer-empty').textContent = !on ? 'Looking for other ChesLan players on this Wi-Fi/LAN'
-    : st.ble.scanning ? 'Looking for devices that have ChesLan open…'
+    : st.bt.scanning ? 'Looking for devices that have ChesLan open…'
     : 'No ChesLan devices found. Open ChesLan with Bluetooth Mode on there, ask them to tap "Make me visible", then tap Scan.';
   $('btn-bt-scan').textContent = st.bt.scanning ? 'Stop' : 'Scan';
   renderPeers();
@@ -598,16 +610,18 @@ async function classifyPendingMoves() {
 
 async function refresh() {
   const ph = await api.getPhase();
-  if (ph.phase === 'playing' || ph.phase === 'spectating') {
+  if (ph.phase === 'playing' || ph.phase === 'spectating' || ph.phase === 'replay') {
   const s = await api.getSession();
   showScreen('game');
+  closeModal('history');
   if (s) setSession(s);
   } else {
-  if (st.session) { st.session = null; st.chat = []; st.unread = 0; st.sel = null; st.drag = null; st.premoveQueue = []; st.endShownFor = 0; st.popupOpen = false; st.viewPly = 0; st.connectionWasLost = false; st.clockSnap = null; updateBadge(); $('dock-chat-list').replaceChildren(); }
+  if (st.session) { st.session = null; st.chat = []; st.unread = 0; st.sel = null; st.drag = null; st.premoveQueue = []; st.endShownFor = 0; st.popupOpen = false; st.viewPly = 0; st.connectionWasLost = false; st.clockSnap = null; st.recordedFor = 0; setMoveText(''); $('app').classList.remove('replay-layout'); updateBadge(); $('dock-chat-list').replaceChildren(); }
   showScreen('lobby');
   $('subtitle').textContent = 'by MalikHw47';
   $('subtitle').removeAttribute('title');
-  closeAllExcept(['challenge-in', 'challenge-out', 'crop']);
+  closeAllExcept(['challenge-in', 'challenge-out', 'crop', 'history']);
+  renderSavedPicker();
   }
   syncPhaseDialogs(ph);
 }
@@ -637,6 +651,7 @@ function updateClocks() {
   el.textContent = fmtClock(ms);
   el.classList.toggle('active', active);
   el.classList.toggle('low', ms < 10000);
+  el.classList.toggle('warn', ms >= 10000 && ms < 30000);
   if (!s.spectator && !s.end && color === s.my_color) {
     if (active && ms > 0 && ms < 10000) { if (!st.lowBuzzed) { st.lowBuzzed = true; buzz([150, 80, 150]); } }
     else if (ms >= 10000) st.lowBuzzed = false;
@@ -656,6 +671,12 @@ function fillPlayer(bar, player, caps, active) {
 
 function renderBanner(s) {
   const el = $('net-banner');
+  if (s.replay) {
+    el.hidden = false;
+    el.classList.add('info');
+    el.textContent = `Replay · ${replayLine(s.end, s.my_color)}`;
+    return;
+  }
   if (s.connected) { el.hidden = true; return; }
   el.hidden = false;
   el.classList.toggle('info', s.reconnect.state === 'trying');
@@ -680,10 +701,18 @@ function renderGame() {
   renderBanner(s);
   renderBoard(view);
   st.checkAnimSq = null;
+  $('app').classList.toggle('replay-layout', !!s.replay);
+  $('btn-chat').hidden = !!s.replay;
+  $('btn-replay-review').hidden = !s.replay;
+  $('btn-replay-exit').hidden = !s.replay;
 
-  if (s.end) {
+  if (s.replay) {
+  st.popupOpen = false;
+  closeModal('end');
+  } else if (s.end) {
   if (st.endShownFor !== s.game_no) { st.endShownFor = s.game_no; st.popupOpen = true; }
   st.connectionWasLost = false;
+  if (!s.spectator && st.recordedFor !== s.game_no) { st.recordedFor = s.game_no; void recordEnd(s); }
   } else if (!s.connected) {
   if (!st.connectionWasLost) st.popupOpen = true;
   st.connectionWasLost = true;
@@ -692,7 +721,7 @@ function renderGame() {
   st.popupOpen = false;
   closeModal('end');
   }
-  const showEnd = s.end || !s.connected;
+  const showEnd = !s.replay && (s.end || !s.connected);
   $('btn-popup').hidden = !(showEnd && !st.popupOpen);
   if (showEnd && st.popupOpen && !isOpen('review')) showEndModal(); else closeModal('end');
   $('btn-prev').disabled = st.viewPly === 0;
@@ -710,6 +739,16 @@ function renderGame() {
     btn('Accept', () => api.respondDraw(true).catch(toast), 'btn primary')),
   ]);
   } else closeModal('draw-in');
+
+  if (s.save_in && !s.end) {
+  showModal('save-in', () => [
+    h('h2', { text: 'Save for later?' }),
+    h('p', { class: 'sub', text: `${s.opponent.name} wants to save this game and continue it later.` }),
+    h('div', { class: 'btn-grid' },
+    btn('Decline', () => api.respondSave(false).catch(toast)),
+    btn('Accept', () => api.respondSave(true).catch(toast), 'btn primary')),
+  ]);
+  } else closeModal('save-in');
 
   if (s.rematch_in && s.end) {
   showModal('rematch-in', () => [
@@ -1147,6 +1186,7 @@ function askPromotion(color) {
 function endText(s) {
   const e = s.end;
   if (!e && !s.connected) return ['Connection Lost', 'Connection to the other player was lost.'];
+  if (e && e.kind === 'saved') return ['Game saved', 'Continue it from Game settings then Saved For Later!'];
   if (s.spectator) {
   const nameOf = (c) => (c === 'white' ? s.me.name : s.opponent.name);
   const winner = e.winner ? nameOf(e.winner) : '';
@@ -1180,7 +1220,7 @@ function showEndModal() {
   const s = st.session;
   if (!s || (!s.end && s.connected)) return [];
   const [title, sub] = endText(s);
-  const rm = s.spectator ? null : s.rematch_out ? btn('Waiting…', null, 'btn', { disabled: true })
+  const rm = s.spectator || (s.end && s.end.kind === 'saved') ? null : s.rematch_out ? btn('Waiting…', null, 'btn', { disabled: true })
     : btn(s.connected ? 'Rematch' : 'Opponent offline', () => api.requestRematch().then(() => toast('Rematch request sent.')).catch(toast), 'btn primary', { disabled: !s.connected });
   return [
     h('h2', { text: title }),
@@ -1195,14 +1235,14 @@ function showEndModal() {
 }
 
 // ---------------- game review ----------------
-const ROW_LABELS = { brilliant: 'Brilliant', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', miss: 'Miss', mistake: 'Mistake', blunder: 'Blunder' };
-const ROW_ORDER = ['blunder', 'miss', 'mistake', 'inaccuracy', 'good', 'excellent', 'best', 'brilliant', 'book'];
+const ROW_LABELS = { checkmate: 'Checkmate', forced: 'Forced', brilliant: 'Brilliant', best: 'Best', excellent: 'Excellent', good: 'Good', book: 'Book', inaccuracy: 'Inaccuracy', miss: 'Miss', mistake: 'Mistake', blunder: 'Blunder' };
+const ROW_ORDER = ['checkmate', 'forced', 'blunder', 'miss', 'mistake', 'inaccuracy', 'good', 'excellent', 'best', 'brilliant', 'book'];
 
 async function openReview() {
   const s = st.session;
   closeModal('end');
   st.popupOpen = false;
-  $('btn-popup').hidden = false;
+  if (!s.replay) $('btn-popup').hidden = false;
   const token = { cancelled: false };
   const bar = h('div', {});
   const label = h('p', { class: 'sub', text: 'Starting Stockfish 19 Lite…' });
@@ -1217,10 +1257,10 @@ async function openReview() {
   const mine = res[s.my_color], theirs = res[s.my_color === 'white' ? 'black' : 'white'];
   // Opponent on the left, local player ALWAYS on the right.
   const table = h('table', { class: 'review-table' },
-    h('thead', {}, h('tr', {}, h('th', { text: '' }), h('th', { text: s.opponent.name }), h('th', { class: 'me', text: s.spectator ? s.me.name : `${s.me.name} (you)` }))),
+    h('thead', {}, h('tr', {}, h('th', { text: '' }), h('th', { text: s.opponent.name }), h('th', { class: 'me', text: s.spectator && !s.replay ? s.me.name : `${s.me.name} (you)` }))),
     h('tbody', {},
     h('tr', {}, h('td', { text: 'Accuracy' }), h('td', { class: 'num', text: theirs.accuracy == null ? '–' : `${theirs.accuracy}%` }), h('td', { class: 'num', text: mine.accuracy == null ? '–' : `${mine.accuracy}%` })),
-    ROW_ORDER.filter((k) => CLASSES.includes(k)).map((k) =>
+    ROW_ORDER.filter((k) => CLASSES.includes(k) && (!['checkmate', 'forced'].includes(k) || theirs.counts[k] || mine.counts[k])).map((k) =>
       h('tr', {},
       h('td', {}, h('span', { class: 'dot-label' }, h('img', { src: `assets/moves/${k}.svg`, alt: '', 'aria-hidden': 'true', draggable: 'false' }), ROW_LABELS[k])),
       h('td', { class: 'num', text: String(theirs.counts[k]) }),
@@ -1235,6 +1275,17 @@ async function openReview() {
 function openMenu() {
   const s = st.session;
   if (!s) return;
+  if (s.replay) {
+  showModal('menu', () => [
+    h('h2', { text: 'Replay' }),
+    h('div', { class: 'btn-col' },
+    btn('Game review', () => { closeModal('menu'); openReview(); }),
+    btn('Copy PGN', async () => { closeModal('menu'); await copyPgn(); }),
+    btn('Exit to main menu', () => { closeModal('menu'); api.leaveGame().catch(toast); }, 'btn danger'),
+    btn('Close', () => closeModal('menu'))),
+  ], { backdropClose: true });
+  return;
+  }
   if (s.spectator) {
   showModal('menu', () => [
     h('h2', { text: 'Spectating' }),
@@ -1251,19 +1302,19 @@ function openMenu() {
   h('h2', { text: 'Game' }),
   h('div', { class: 'btn-col' },
     btn(s.draw_out ? 'Draw offered…' : 'Offer draw', async () => { closeModal('menu'); try { await api.offerDraw(); toast('Draw offered.'); } catch (e) { toast(e); } }, 'btn', { disabled: !live || s.draw_out }),
-    btn(abandon ? 'Abandon Game' : 'Resign', () => { closeModal('menu'); confirmResign(abandon); }, 'btn danger', { disabled: !live }),
+    btn(s.save_out ? 'Save requested…' : 'Save for later', async () => {
+      closeModal('menu');
+      if (!s.peer_save) { toast('Your opponent needs to update ChesLan to use Save for later.'); return; }
+      try { await api.requestSave(); toast('Save request sent.'); } catch (e) { toast(e); }
+    }, 'btn', { disabled: !live || s.save_out || s.ply < 1 }),
+    holdButton(abandon ? 'Abandon Game' : 'Resign', {
+      disabled: !live,
+      hint: abandon ? 'Hold to confirm abandoning' : 'Hold to confirm resignation',
+      onComplete: async () => { closeModal('menu'); buzz(80); try { await api.resign(); } catch (e) { toast(e); } },
+    }),
     btn('Copy PGN', async () => { closeModal('menu'); await copyPgn(); }),
     btn('Close', () => closeModal('menu'))),
   ], { backdropClose: true });
-}
-
-function confirmResign(abandon = false) {
-  showModal('resign', () => [
-  h('h2', { text: abandon ? 'Abandon game?' : 'Resign?' }),
-  h('p', { class: 'sub', text: abandon ? 'You will leave this game.' : 'You will lose this game.' }),
-  h('div', { class: 'btn-grid' }, btn('Keep playing', () => closeModal('resign')),
-    btn(abandon ? 'Abandon Game' : 'Resign', async () => { closeModal('resign'); try { await api.resign(); } catch (e) { toast(e); } }, 'btn danger')),
-  ]);
 }
 
 async function copyPgn() {
@@ -1409,6 +1460,15 @@ async function init() {
   $('btn-confirm').addEventListener('click', onConfirm);
   $('in-pgn').addEventListener('input', renderSettings);
   $('btn-ip').addEventListener('click', onConnectIp);
+  $('ip-box').addEventListener('toggle', () => { if ($('ip-box').open) void refreshMyIp(); });
+  void refreshMyIp();
+  $('btn-history').addEventListener('click', openHistory);
+  $('sel-saved').addEventListener('change', (e) => pickSaved(e.target.value));
+  $('btn-saved-del').addEventListener('click', () => { if (st.savedPick) { saved.remove(st.savedPick.id); clearSavedPick(); } });
+  $('btn-replay-review').addEventListener('click', openReview);
+  $('btn-replay-exit').addEventListener('click', () => api.leaveGame().catch(toast));
+  document.addEventListener('keydown', onMoveKey);
+  renderSavedPicker();
   $('in-name').addEventListener('input', () => {
   if (!st.pending && !st.profile?.avatar) setAvatar($('avatar-preview'), { name: $('in-name').value || '?', avatar: null });
   });
@@ -1438,6 +1498,7 @@ async function init() {
   await listen('challenge-declined', () => toast('Challenge declined or player unavailable.'));
   await listen('challenge-cancelled', () => toast('Challenge cancelled.'));
   await listen('draw-declined', () => toast('Draw offer declined.'));
+  await listen('save-declined', () => toast('Save request declined.'));
   await listen('rematch-declined', () => toast('Rematch declined.'));
   await listen('peer-disconnected', () => toast('Connection lost — trying to reconnect…'));
   await listen('peer-reconnected', () => toast('Reconnected!'));
