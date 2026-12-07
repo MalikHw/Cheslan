@@ -63,8 +63,8 @@ pub struct WireProfile {
 pub enum Msg {
     ProfileReq,
     Profile { profile: WireProfile },
-    Challenge { profile: WireProfile, v: u32, tc: TimeControl, color: String, #[serde(default)] pgn: Option<String> },
-    Accept { your_color: Color, profile: WireProfile, tc: TimeControl, sid: String },
+    Challenge { profile: WireProfile, v: u32, tc: TimeControl, color: String, #[serde(default)] pgn: Option<String>, #[serde(default)] caps: u32 },
+    Accept { your_color: Color, profile: WireProfile, tc: TimeControl, sid: String, #[serde(default)] caps: u32 },
     Decline,
     Busy,
     Move {
@@ -91,6 +91,13 @@ pub enum Msg {
     SpecSync { data: SpecSyncData },
     SpecJoined { name: String },
     GroupChat { from: String, text: String },
+    // "Save for later" (only sent to peers that announced CAP_SAVE)
+    SaveReq,
+    SaveAccept,
+    SaveDecline,
+    // Messages from newer versions we don't know: ignored instead of killing the link
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -99,7 +106,7 @@ pub struct SpecSyncData {
     pub host_color: Color,
     pub white_ms: i64,
     pub black_ms: i64,
-    // Whose clock is running. if any
+    // whose clock is running. if any
     pub running: Option<Color>,
     pub forced_kind: Option<String>,
     pub forced_winner: Option<Color>,
