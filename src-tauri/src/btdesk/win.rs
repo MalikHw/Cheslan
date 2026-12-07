@@ -192,7 +192,6 @@ impl Platform {
             Ok(Server { provider, listener })
         })
         .await
-        .map_err(|e| e.message())?
         .map_err(|e| e.message())?;
 
         *self.server.lock().unwrap() = Some(server);
@@ -272,7 +271,6 @@ impl Platform {
             wrap(socket)
         })
         .await
-        .map_err(|e| e.message())?
         .map_err(|e| e.message())
     }
 
