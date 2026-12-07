@@ -1100,14 +1100,35 @@ input[type=text] {
     border-color: var(--accent);
 }
 
-.clock.low {
+.clock.low,
+.clock.warn {
     color: #ff8a8a;
 }
 
-.clock.active.low {
+.clock.active.low,
+.clock.active.warn {
     background: var(--danger);
     color: #fff;
     border-color: var(--danger);
+}
+
+/* low time: under 30 s slow red pulse, under 10 s fast pulse */
+@keyframes clock-pulse-slow {
+    0%, 100% { background: var(--danger); box-shadow: 0 0 0 0 rgba(214, 69, 69, .0); }
+    50% { background: #9c2f2f; box-shadow: 0 0 8px 1px rgba(214, 69, 69, .45); }
+}
+
+@keyframes clock-pulse-fast {
+    0%, 100% { background: var(--danger); box-shadow: 0 0 0 0 rgba(255, 90, 90, .0); }
+    50% { background: #6e1a1a; box-shadow: 0 0 12px 3px rgba(255, 90, 90, .7); }
+}
+
+.clock.active.warn { animation: clock-pulse-slow 1.8s ease-in-out infinite; }
+.clock.active.low { animation: clock-pulse-fast .55s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+    .clock.active.warn,
+    .clock.active.low { animation: none; }
 }
 
 .player .captured {
@@ -1555,4 +1576,62 @@ body:has(#app.game-layout) .version-btn {
     }
 
     #app.game-layout #btn-chat { display: none; }
+}
+/* connect by IP: own address */
+.my-ip { margin: 6px 0 0; font-size: .85rem; user-select: text; -webkit-user-select: text; }
+
+/* hold-to-confirm button (resign) */
+.hold-btn { position: relative; overflow: hidden; isolation: isolate; touch-action: none; -webkit-touch-callout: none; }
+.hold-btn > span { pointer-events: none; }
+.hold-dim, .hold-fill { position: absolute; inset: 0; }
+.hold-dim { background: rgba(0, 0, 0, .38); opacity: 0; transition: opacity .15s; }
+.hold-fill { background: var(--hold-color, var(--danger)); transform: scaleX(0); transform-origin: right center; }
+.hold-label { position: relative; }
+.hold-btn.holding .hold-dim { opacity: 1; }
+.hold-btn.holding .hold-fill { animation: hold-fill var(--hold-ms, 3000ms) linear forwards; }
+
+@keyframes hold-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+/* game history */
+.brand .history-open { position: absolute; top: 2px; right: 0; width: 40px; height: 40px; }
+.brand .history-open img { width: 22px; height: 22px; }
+.hist-list { display: flex; flex-direction: column; gap: 8px; max-height: 60dvh; overflow: auto; }
+.hist-item {
+    display: flex; flex-direction: column; gap: 2px; text-align: left;
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; cursor: pointer;
+}
+.hist-item:hover { border-color: var(--accent); }
+.hist-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-item small { font-size: .78rem; }
+
+/* saved for later */
+.saved-row { display: flex; gap: 8px; }
+.saved-row select { flex: 1; min-width: 0; }
+
+/* replay (read-only game from the history) */
+.replay-btn { flex: 1 1 auto; }
+#app.replay-layout #btn-chat,
+#app.replay-layout #chat-dock { display: none; }
+
+/* keyboard move entry */
+.move-entry {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    display: flex; align-items: center; gap: 2px;
+    background: var(--surface-2); border: 2px solid var(--accent); border-radius: 999px;
+    padding: 8px 18px; z-index: 60; pointer-events: none;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1.3rem; font-weight: 700;
+}
+.move-entry.bad { border-color: var(--danger); color: #ff8a8a; animation: move-shake .25s; }
+.move-entry .caret { width: 2px; height: 1.2em; background: currentColor; animation: caret-blink 1s steps(1) infinite; }
+
+@keyframes caret-blink { 50% { opacity: 0; } }
+@keyframes move-shake { 25% { transform: translateX(calc(-50% - 5px)); } 75% { transform: translateX(calc(-50% + 5px)); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .move-entry.bad, .move-entry .caret { animation: none; }
 }

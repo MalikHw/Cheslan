@@ -11,6 +11,7 @@
     <header class="brand">
       <h1 id="app-title" role="button" tabindex="0" title="Settings" aria-label="ChesLan, open settings">ChesLan</h1>
       <p id="subtitle">by MalikHw47</p>
+      <button id="btn-history" class="icon-btn history-open" type="button" aria-label="Game history" title="Game history"><img src="assets/icons/history.svg" alt="" aria-hidden="true"></button>
     </header>
 
     <!-- lobby -->
@@ -95,6 +96,13 @@
                 <button type="button" class="color-opt rand" data-color="random" role="radio">Random</button>
               </div>
             </div>
+            <div class="field">
+              <span>Saved For Later</span>
+              <div class="saved-row">
+                <select id="sel-saved" aria-label="Saved for later"><option value="">Nothing saved yet</option></select>
+                <button id="btn-saved-del" class="btn" type="button" hidden>Delete</button>
+              </div>
+            </div>
             <details id="pgn-box" class="pgn-box">
               <summary>Start based on PGN</summary>
               <textarea id="in-pgn" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste a PGN here to continue a game (e.g. after a connection loss). Leave empty for a normal game."></textarea>
@@ -134,6 +142,8 @@
             <button id="btn-next" class="icon-btn history-btn" aria-label="Next move" title="Next move"><img src="assets/icons/right.svg" alt="" aria-hidden="true"></button>
           </div>
           <button id="btn-cancel-premoves" class="btn cancel-premoves" hidden>Cancel Premoves</button>
+          <button id="btn-replay-review" class="btn replay-btn" type="button" hidden>Review</button>
+          <button id="btn-replay-exit" class="btn replay-btn" type="button" hidden>Exit to lobby</button>
           <button id="btn-gear" class="icon-btn" aria-label="Game menu"><img src="assets/icons/gear.svg" alt="" aria-hidden="true"></button>
           <button id="btn-popup" class="btn" hidden>Show popup</button>
           <button id="btn-chat" class="icon-btn" aria-label="Chat"><img src="assets/icons/chat.svg" alt="" aria-hidden="true"><span id="chat-badge" class="badge" hidden>0</span></button>
@@ -156,7 +166,7 @@
   </div>
 
   <button id="btn-version" class="version-btn" type="button" title="Check for updates">v…</button>
-
+  <div id="move-entry" class="move-entry" hidden aria-live="polite"><span id="move-entry-text"></span><i class="caret" aria-hidden="true"></i></div>
   <div id="modal-root"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/app.js"></script>
