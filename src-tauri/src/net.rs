@@ -248,8 +248,14 @@ pub async fn run_server(sh: Arc<Shared>, listener: TcpListener) {
     }
 }
 
+// bluefuckingtooth links are bridged thru 127.0.0.1 (btdesk and the .kt one) so loopback = Bluetooth
+fn link_kind(ip: IpAddr) -> &'static str {
+    if ip.is_loopback() { "bluetooth" } else { "lan" }
+}
+
 async fn handle_incoming(sh: Arc<Shared>, stream: TcpStream) {
     let _ = stream.set_nodelay(true);
+    let via = stream.peer_addr().map(|a| link_kind(a.ip())).unwrap_or("lan");
     let (mut rd, mut wr) = stream.into_split();
     let first = match timeout(Duration::from_secs(5), read_msg(&mut rd)).await {
         Ok(Ok(m)) => m,
@@ -263,7 +269,7 @@ async fn handle_incoming(sh: Arc<Shared>, stream: TcpStream) {
             };
             let _ = write_msg(&mut wr, &Msg::Profile { profile: p }).await;
         }
-        Msg::Challenge { profile, v, tc, color, pgn } => {
+        Msg::Challenge { profile, v, tc, color, pgn, caps } => {
             let (tx, rx) = mpsc::unbounded_channel();
             let conn_id = sh.conn_seq.fetch_add(1, Ordering::SeqCst) + 1;
             let who = player_from_wire(profile);
@@ -279,6 +285,8 @@ async fn handle_incoming(sh: Arc<Shared>, stream: TcpStream) {
                     inner.phase = Phase::Incoming(who.clone());
                     inner.pending = Some((tc, color));
                     inner.pending_pgn = pgn;
+                    inner.pending_caps = caps;
+                    inner.pending_via = via;
                     inner.link = Some(Link { id: conn_id, tx });
                     true
                 } else {
@@ -412,10 +420,11 @@ async fn do_challenge(sh: Arc<Shared>, addr: SocketAddr, who: PlayerDto, tc: Tim
         if !matches!(inner.phase, Phase::Idle) {
             return Err("You're already in a game or a challenge.".into());
         }
-        let _ = tx.send(Msg::Challenge { profile: sh.wire_profile(inner), v: PROTO_VERSION, tc, color: color.clone(), pgn: pgn.clone() });
+        let _ = tx.send(Msg::Challenge { profile: sh.wire_profile(inner), v: PROTO_VERSION, tc, color: color.clone(), pgn: pgn.clone(), caps: CAP_SAVE });
         inner.pending = Some((tc, color));
         inner.pending_pgn = pgn;
         inner.peer_addr = Some(addr);
+        inner.pending_via = link_kind(addr.ip());
         inner.phase = Phase::Outgoing(who);
         inner.link = Some(Link { id: conn_id, tx });
     }
@@ -781,13 +790,15 @@ fn handle_msg(sh: &Arc<Shared>, msg: Msg) -> bool {
     let mut g = sh.inner.lock().unwrap();
     let inner = &mut *g;
     match msg {
-        Msg::Accept { your_color, profile, tc, sid } => {
+        Msg::Accept { your_color, profile, tc, sid, caps } => {
             if inner.phase.tag() != "outgoing" || tc.validate().is_err() {
                 return false;
             }
             let opp = player_from_wire(profile);
             let me = sh.me_dto(inner);
             let mut sess = Session::new(me, opp, your_color, 1, tc, clean_text(&sid, 32), true);
+            sess.peer_caps = caps;
+            sess.via = inner.pending_via;
             if let Some(pgn) = inner.pending_pgn.take() {
                 if let Ok(game) = Game::from_pgn(&pgn) {
                     sess.with_game(game);
@@ -819,6 +830,8 @@ fn handle_msg(sh: &Arc<Shared>, msg: Msg) -> bool {
                             Ok(()) => {
                                 s.draw_in = false;
                                 s.draw_out = false;
+                                s.save_in = false;
+                                s.save_out = false;
                                 s.after_move(mover, ply_before, clock_ms);
                             }
                             Err(e) => bad = Some(e),
@@ -940,6 +953,33 @@ fn handle_msg(sh: &Arc<Shared>, msg: Msg) -> bool {
             }
             sh.emit_state();
         }
+        Msg::SaveReq => {
+            if let Some(s) = inner.session.as_mut() {
+                if s.end().is_none() && !s.spectator {
+                    s.save_in = true;
+                }
+            }
+            drop(g);
+            sh.emit_state();
+        }
+        Msg::SaveAccept => {
+            if let Some(s) = inner.session.as_mut() {
+                if s.save_out && s.end().is_none() {
+                    s.finish(GameEnd { kind: EndKind::Saved, winner: None });
+                }
+                s.save_out = false;
+            }
+            drop(g);
+            sh.emit_state();
+        }
+        Msg::SaveDecline => {
+            if let Some(s) = inner.session.as_mut() {
+                s.save_out = false;
+            }
+            drop(g);
+            sh.emit("save-declined", ());
+            sh.emit_state();
+        }
         Msg::Leave => {
             if let Some(s) = inner.session.as_mut() {
                 s.opp_left = true;
@@ -976,7 +1016,7 @@ fn handle_msg(sh: &Arc<Shared>, msg: Msg) -> bool {
                 sh.emit("spectator-joined", n);
             }
         }
-        Msg::Resume { .. } | Msg::Ping | Msg::Profile { .. } | Msg::ProfileReq | Msg::Challenge { .. } | Msg::Spectate { .. } | Msg::SpecWelcome { .. } => {}
+        Msg::Unknown | Msg::Resume { .. } | Msg::Ping | Msg::Profile { .. } | Msg::ProfileReq | Msg::Challenge { .. } | Msg::Spectate { .. } | Msg::SpecWelcome { .. } => {}
     }
     true
 }
