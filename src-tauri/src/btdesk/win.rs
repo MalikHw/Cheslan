@@ -1,6 +1,7 @@
 use super::*;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tokio::io::{duplex, AsyncReadExt};
+use tokio::io::{duplex, AsyncReadExt, AsyncWriteExt};
 use windows::{
     core::{GUID, HSTRING},
     Devices::{
@@ -13,18 +14,24 @@ use windows::{
     },
     Foundation::TypedEventHandler,
     Networking::Sockets::{
-        SocketProtectionLevel, StreamSocket, StreamSocketListener, StreamSocketListenerConnectionReceivedEventArgs,
+        SocketProtectionLevel, StreamSocket, StreamSocketListener,
+        StreamSocketListenerConnectionReceivedEventArgs,
     },
     Storage::Streams::{DataReader, DataWriter, InputStreamOptions},
 };
 
-const PROTECTION: SocketProtectionLevel = SocketProtectionLevel::BluetoothEncryptionAllowNullAuthentication; // no pairing needed
+const PROTECTION: SocketProtectionLevel =
+    SocketProtectionLevel::BluetoothEncryptionAllowNullAuthentication; // no pairing needed
+
+const IO_CHUNK: usize = 4096;
+const DUPLEX_BUFFER: usize = 16 * 1024;
 
 struct Server {
     provider: RfcommServiceProvider,
     listener: StreamSocketListener,
 }
-// WinRT objects are ass, they can be used from any thread
+
+// WinRT objects are agile; safe to move across threads.
 unsafe impl Send for Server {}
 
 pub struct Platform {
@@ -37,156 +44,247 @@ fn service_id() -> windows::core::Result<RfcommServiceId> {
 
 fn parse_addr(s: &str) -> Option<u64> {
     let hex: String = s.chars().filter(|c| *c != ':').collect();
-    if hex.len() != 12 { return None; }
-    u64::from_str_radix(&hex, 16).ok()
+    (hex.len() == 12)
+        .then(|| u64::from_str_radix(&hex, 16).ok())
+        .flatten()
 }
 
 fn fmt_addr(a: u64) -> String {
     let b = a.to_be_bytes();
-    format!("{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}", b[2], b[3], b[4], b[5], b[6], b[7])
+    format!(
+        "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}",
+        b[2], b[3], b[4], b[5], b[6], b[7]
+    )
 }
 
-/// pipes a StreamSocket to a tokio-friendly duplex stream
 fn wrap(socket: StreamSocket) -> windows::core::Result<BoxLink> {
-    let (mine, theirs) = duplex(16 * 1024);
+    let (mine, theirs) = duplex(DUPLEX_BUFFER);
     let (mut app_rd, mut app_wr) = tokio::io::split(theirs);
     let handle = tokio::runtime::Handle::current();
     let closed = Arc::new(AtomicBool::new(false));
 
+    // Reader: socket -> duplex
     let reader = DataReader::CreateDataReader(&socket.InputStream()?)?;
     reader.SetInputStreamOptions(InputStreamOptions::Partial)?;
     {
         let (handle, closed) = (handle.clone(), closed.clone());
         std::thread::spawn(move || {
-            let mut buf = vec![0u8; 4096];
-            loop {
-                let n = match reader.LoadAsync(4096).and_then(|op| op.get()) { Ok(n) => n as usize, Err(_) => break };
-                if n == 0 || reader.ReadBytes(&mut buf[..n]).is_err() { break; }
-                if handle.block_on(tokio::io::AsyncWriteExt::write_all(&mut app_wr, &buf[..n])).is_err() { break; }
+            let mut buf = vec![0u8; IO_CHUNK];
+            while let Ok(n) = reader.LoadAsync(IO_CHUNK as u32).and_then(|op| op.get()) {
+                let n = n as usize;
+                if n == 0 || reader.ReadBytes(&mut buf[..n]).is_err() {
+                    break;
+                }
+                if handle
+                    .block_on(app_wr.write_all(&buf[..n]))
+                    .is_err()
+                {
+                    break;
+                }
             }
-            closed.store(true, Ordering::SeqCst);
-            let _ = handle.block_on(tokio::io::AsyncWriteExt::shutdown(&mut app_wr));
+            closed.store(true, Ordering::Release);
+            let _ = handle.block_on(app_wr.shutdown());
         });
     }
 
+    // Writer: duplex -> socket. Owns the socket so it closes the link on exit.
     let writer = DataWriter::CreateDataWriter(&socket.OutputStream()?)?;
     std::thread::spawn(move || {
-        let _keep = socket; // closes the link when this thread ends
-        let mut buf = vec![0u8; 4096];
+        let _keep_alive = socket;
+        let mut buf = vec![0u8; IO_CHUNK];
         loop {
-            let n = match handle.block_on(app_rd.read(&mut buf)) { Ok(0) | Err(_) => break, Ok(n) => n };
-            if writer.WriteBytes(&buf[..n]).is_err() { break; }
-            if writer.StoreAsync().and_then(|op| op.get()).is_err() { break; }
-            if closed.load(Ordering::SeqCst) { break; }
+            if closed.load(Ordering::Acquire) {
+                break;
+            }
+            let n = match handle.block_on(app_rd.read(&mut buf)) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => n,
+            };
+            if writer.WriteBytes(&buf[..n]).is_err() {
+                break;
+            }
+            if writer.StoreAsync().and_then(|op| op.get()).is_err() {
+                break;
+            }
         }
     });
+
     Ok(Box::new(mine))
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    tokio::task::spawn_blocking(f).await.ok()
+async fn blocking<T, F>(f: F) -> windows::core::Result<T>
+where
+    T: Send + 'static,
+    F: FnOnce() -> windows::core::Result<T> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(f).await {
+        Ok(r) => r,
+        Err(_) => Err(windows::core::Error::from(windows::core::HRESULT(
+            0x8000_0001u32 as i32, // E_FAIL-ish: task join error
+        ))),
+    }
 }
 
-fn has_cheslan(dev: &BluetoothDevice) -> windows::core::Result<bool> {
-    let res = dev.GetRfcommServicesForIdWithCacheModeAsync(&service_id()?, BluetoothCacheMode::Uncached)?.get()?;
+fn has_service(dev: &BluetoothDevice) -> windows::core::Result<bool> {
+    let res = dev
+        .GetRfcommServicesForIdWithCacheModeAsync(&service_id()?, BluetoothCacheMode::Uncached)?
+        .get()?;
     Ok(res.Error()? == BluetoothError::Success && res.Services()?.Size()? > 0)
 }
 
 impl Platform {
     pub fn new() -> Self {
-        Self { server: Mutex::new(None) }
+        Self {
+            server: Mutex::new(None),
+        }
     }
 
     pub async fn available(&self) -> bool {
         blocking(|| {
-            BluetoothAdapter::GetDefaultAsync().and_then(|op| op.get()).and_then(|a| a.IsClassicSupported()).unwrap_or(false)
-        }).await.unwrap_or(false)
+            let adapter = BluetoothAdapter::GetDefaultAsync()?.get()?;
+            adapter.IsClassicSupported()
+        })
+        .await
+        .map(|v| v)
+        .unwrap_or(false)
     }
 
     pub async fn prepare(&self) -> bool {
         blocking(|| -> windows::core::Result<bool> {
             let adapter = BluetoothAdapter::GetDefaultAsync()?.get()?;
             let radio = adapter.GetRadioAsync()?.get()?;
-            if radio.State()? == RadioState::On { return Ok(true); }
-            if Radio::RequestAccessAsync()?.get()? != RadioAccessStatus::Allowed { return Ok(false); }
+            if radio.State()? == RadioState::On {
+                return Ok(true);
+            }
+            if Radio::RequestAccessAsync()?.get()? != RadioAccessStatus::Allowed {
+                return Ok(false);
+            }
             Ok(radio.SetStateAsync(RadioState::On)?.get()? == RadioAccessStatus::Allowed)
-        }).await.and_then(|r| r.ok()).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false)
     }
 
     pub async fn start_server(&self, on_incoming: OnIncoming) -> Result<(), String> {
-        if self.server.lock().unwrap().is_some() { return Ok(()); }
+        if self.server.lock().unwrap().is_some() {
+            return Ok(());
+        }
+
         let server = blocking(move || -> windows::core::Result<Server> {
             let id = service_id()?;
             let provider = RfcommServiceProvider::CreateAsync(&id)?.get()?;
             let listener = StreamSocketListener::new()?;
-            listener.ConnectionReceived(&TypedEventHandler::<StreamSocketListener, StreamSocketListenerConnectionReceivedEventArgs>::new(
-                move |_, args| {
+            listener.ConnectionReceived(
+                &TypedEventHandler::<
+                    StreamSocketListener,
+                    StreamSocketListenerConnectionReceivedEventArgs,
+                >::new(move |_, args| {
                     if let Some(args) = args.as_ref() {
-                        if let Ok(link) = wrap(args.Socket()?) { on_incoming(link); }
+                        if let Ok(link) = wrap(args.Socket()?) {
+                            on_incoming(link);
+                        }
                     }
                     Ok(())
-                },
-            ))?;
+                }),
+            )?;
             listener.BindServiceNameWithProtectionLevelAsync(&id.AsString()?, PROTECTION)?.get()?;
             provider.StartAdvertisingWithRadioDiscoverability(&listener, true)?;
             Ok(Server { provider, listener })
-        }).await.ok_or("Bluetooth task failed")?.map_err(|e| e.message().to_string())?;
+        })
+        .await
+        .map_err(|e| e.message())?
+        .map_err(|e| e.message())?;
+
         *self.server.lock().unwrap() = Some(server);
         Ok(())
     }
 
     pub async fn stop_server(&self) {
-        let s = self.server.lock().unwrap().take();
-        if let Some(s) = s {
+        if let Some(s) = self.server.lock().unwrap().take() {
             let _ = s.provider.StopAdvertising();
             let _ = s.listener.Close();
         }
     }
 
     pub async fn scan(&self, on_device: OnDevice) {
-        let on_device2 = on_device.clone();
+        let on_device = on_device.clone();
         let _ = blocking(move || -> windows::core::Result<()> {
-            let mut seen: Vec<u64> = Vec::new();
-            // paired devices first (instant)... then a look at what is nearby right now
+            let mut seen: HashSet<u64> = HashSet::new();
+
+            // Paired devices first (instant), then a look at what is nearby now.
             for paired in [true, false] {
                 let sel = BluetoothDevice::GetDeviceSelectorFromPairingState(paired)?;
                 let list = DeviceInformation::FindAllAsyncAqsFilter(&sel)?.get()?;
+
                 for i in 0..list.Size()? {
                     let Ok(info) = list.GetAt(i) else { continue };
-                    let Ok(dev) = BluetoothDevice::FromIdAsync(&info.Id()?).and_then(|op| op.get()) else { continue };
+                    let Ok(dev) = BluetoothDevice::FromIdAsync(&info.Id()?)
+                        .and_then(|op| op.get())
+                    else {
+                        continue;
+                    };
                     let Ok(addr) = dev.BluetoothAddress() else { continue };
-                    if seen.contains(&addr) { continue; }
-                    seen.push(addr);
-                    if has_cheslan(&dev).unwrap_or(false) {
+                    if !seen.insert(addr) {
+                        continue;
+                    }
+                    if has_service(&dev).unwrap_or(false) {
                         let name = dev.Name().map(|n| n.to_string()).unwrap_or_default();
-                        on_device2(name, fmt_addr(addr));
+                        on_device(name, fmt_addr(addr));
                     }
                 }
             }
             Ok(())
-        }).await;
+        })
+        .await;
     }
 
     pub async fn make_discoverable(&self) -> Result<(), String> {
-        std::process::Command::new("cmd").args(["/C", "start", "", "ms-settings:bluetooth"]).spawn().map(|_| ()).map_err(|e| e.to_string())
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "ms-settings:bluetooth"])
+            .spawn()
+            .map(drop)
+            .map_err(|e| e.to_string())
     }
 
     pub async fn dial(&self, address: &str) -> Result<BoxLink, String> {
         let addr = parse_addr(address).ok_or("bad address")?;
         blocking(move || -> windows::core::Result<BoxLink> {
             let dev = BluetoothDevice::FromBluetoothAddressAsync(addr)?.get()?;
-            let res = dev.GetRfcommServicesForIdWithCacheModeAsync(&service_id()?, BluetoothCacheMode::Uncached)?.get()?;
-            if res.Services()?.Size()? == 0 { return Err(windows::core::Error::from(windows::core::HRESULT(0x80070490u32 as i32))); }
-            let svc = res.Services()?.GetAt(0)?;
+            let res = dev
+                .GetRfcommServicesForIdWithCacheModeAsync(&service_id()?, BluetoothCacheMode::Uncached)?
+                .get()?;
+            let services = res.Services()?;
+            if services.Size()? == 0 {
+                // HRESULT 0x80070490 (ERROR_NOT_FOUND)
+                return Err(windows::core::Error::from(windows::core::HRESULT(
+                    0x8007_0490u32 as i32,
+                )));
+            }
+            let svc = services.GetAt(0)?;
             let socket = StreamSocket::new()?;
-            socket.ConnectWithProtectionLevelAsync(&svc.ConnectionHostName()?, &svc.ConnectionServiceName()?, PROTECTION)?.get()?;
+            socket
+                .ConnectWithProtectionLevelAsync(
+                    &svc.ConnectionHostName()?,
+                    &svc.ConnectionServiceName()?,
+                    PROTECTION,
+                )?
+                .get()?;
             wrap(socket)
-        }).await.ok_or_else(|| "Bluetooth task failed".to_string())?.map_err(|e| e.message().to_string())
+        })
+        .await
+        .map_err(|e| e.message())?
+        .map_err(|e| e.message())
     }
 
     pub async fn name_of(&self, address: &str) -> Option<String> {
         let addr = parse_addr(address)?;
-        blocking(move || BluetoothDevice::FromBluetoothAddressAsync(addr).and_then(|op| op.get()).and_then(|d| d.Name()).map(|n: HSTRING| n.to_string()).ok())
-            .await.flatten()
+        blocking(move || {
+            BluetoothDevice::FromBluetoothAddressAsync(addr)
+                .and_then(|op| op.get())
+                .and_then(|d| d.Name())
+                .map(|n: HSTRING| n.to_string())
+        })
+        .await
+        .ok()
     }
-}
+}7
