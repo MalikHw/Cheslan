@@ -52,10 +52,12 @@ class Engine {
 const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-10000, Math.min(10000, cp)))) - 1);
 const moveAccuracy = (loss) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
 
-export const CLASSES = ['brilliant', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'miss', 'mistake', 'blunder'];
+export const CLASSES = ['checkmate', 'forced', 'brilliant', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'miss', 'mistake', 'blunder'];
 
 // loss = win-probability points lost by the mover (0..100)
-function classify({ loss, isBest, wpBefore, wpAfter, sacCp, book, prevBad }) {
+function classify({ loss, isBest, wpBefore, wpAfter, sacCp, book, prevBad, mate, forced }) {
+  if (mate) return 'checkmate'; // the move that delivered mate
+  if (forced) return 'forced'; // the only legal move
   if (sacCp <= -200 && loss < 2 && wpAfter >= 45 && wpAfter < 95 && wpBefore < 92) return 'brilliant';
   if (prevBad && wpBefore >= 55 && loss >= 10) return 'miss';       // failed to punish the opponent's error
   if (loss >= 20) return 'blunder';
@@ -97,6 +99,8 @@ export function createLiveClassifier() {
         sacCp: ply.sac_cp,
         book: ply.book,
         prevBad,
+        mate: ply.after_state === 'mate',
+        forced: ply.legal_count === 1,
       });
       prevBad = result === 'mistake' || result === 'blunder';
       previousFen = ply.fen_after;
@@ -138,7 +142,7 @@ export async function runReview(plies, onProgress, token) {
       else cpAfter = (await eng.analyse(p.fen_after)).whiteCp * sign;
       const wpBefore = winPct(cpBefore), wpAfter = winPct(cpAfter);
       const loss = Math.max(0, wpBefore - wpAfter);
-      const cls = classify({ loss, isBest: p.uci === evals[i].best, wpBefore, wpAfter, sacCp: p.sac_cp, book: p.book, prevBad });
+      const cls = classify({ loss, isBest: p.uci === evals[i].best, wpBefore, wpAfter, sacCp: p.sac_cp, book: p.book, prevBad, mate: p.after_state === 'mate', forced: p.legal_count === 1 });
       prevBad = cls === 'mistake' || cls === 'blunder';
       const r = res[p.mover];
       r.counts[cls]++; r.accSum += moveAccuracy(loss); r.moves++;
