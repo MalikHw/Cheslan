@@ -46,10 +46,14 @@ Here are the latest releases for each platform:
       <th>OS</th>
       <th>Windows (Installer)</th>
       <th>Windows (MSI)</th>
+      <th>Windows (Installer) ARM64</th>
       <th>Android</th>
       <th>Linux (rpm)</th>
+      <th>Linux (rpm) ARM64</th>
       <th>Linux (deb)</th>
+      <th>Linux (deb) ARM64</th>
       <th>Linux (AppImage)</th>
+      <th>Linux (AppImage) ARM64</th>
       <th>MacOS</th>
     </tr>
   </thead>
@@ -58,10 +62,14 @@ Here are the latest releases for each platform:
       <td>Build</td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64-setup.exe">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64.msi">Download</a></td>
+      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-arm64-setup.exe">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/cheslan-android.apk">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x86_64.rpm">Download</a></td>
+      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-aarch64.rpm">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-amd64.deb">Download</a></td>
+      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-arm64.deb">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-amd64.AppImage">Download</a></td>
+      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-aarch64.AppImage">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-universal.dmg">Download</a></td>
     </tr>
   </tbody>
