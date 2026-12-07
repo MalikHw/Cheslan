@@ -114,6 +114,8 @@ pub enum Phase {
     Playing,
     /// Watching someone else's game.
     Spectating,
+    // read-only replay of a finished game from the local history
+    Replay,
 }
 
 impl Phase {
@@ -124,6 +126,7 @@ impl Phase {
             Phase::Incoming(_) => "incoming",
             Phase::Playing => "playing",
             Phase::Spectating => "spectating",
+            Phase::Replay => "replay",
         }
     }
 }
@@ -156,6 +159,7 @@ pub enum EndKind {
     Resigned,
     DrawAgreed,
     Timeout,
+    Saved,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -195,6 +199,12 @@ pub struct Session {
     pub draw_out: bool,
     pub rematch_in: bool,
     pub rematch_out: bool,
+    pub save_in: bool,
+    pub save_out: bool,
+    pub peer_caps: u32,
+    // "lan" or "bluetooth"
+    pub via: &'static str,
+    pub replay: bool,
     pub game_no: u32,
     /// True for a read-only mirror of someone else's game.
     pub spectator: bool,
@@ -240,7 +250,7 @@ impl Shared {
             my_id,
             game_port: AtomicU16::new(GAME_PORT),
             conn_seq: AtomicU64::new(0),
-            inner: Mutex::new(Inner { profile, peers: HashMap::new(), link: None, phase: Phase::Idle, session: None, data_dir, pending: None, pending_pgn: None, peer_addr: None, spectators: Vec::new() }),
+            inner: Mutex::new(Inner { profile, peers: HashMap::new(), link: None, phase: Phase::Idle, session: None, data_dir, pending: None, pending_pgn: None, pending_caps: 0, pending_via: "lan", peer_addr: None, spectators: Vec::new() }),
         }
     }
 
@@ -379,6 +389,11 @@ pub struct SessionDto {
     pub draw_out: bool,
     pub rematch_in: bool,
     pub rematch_out: bool,
+    pub save_in: bool,
+    pub save_out: bool,
+    pub peer_save: bool,
+    pub via: &'static str,
+    pub replay: bool,
     pub game_no: u32,
     pub ply: usize,
     pub spectator: bool,
@@ -403,10 +418,26 @@ impl Session {
             draw_out: false,
             rematch_in: false,
             rematch_out: false,
+            save_in: false,
+            save_out: false,
+            peer_caps: 0,
+            via: "lan",
+            replay: false,
             game_no,
             spectator: false,
             spec: None,
         }
+    }
+
+    // read-only replay of a finished game (local history)
+    pub fn new_replay(me: PlayerDto, opp: PlayerDto, my_color: Color, game: Game, forced: Option<GameEnd>, via: &'static str) -> Session {
+        let mut s = Session::new(me, opp, my_color, 1, TimeControl::default(), String::new(), false);
+        s.spectator = true;
+        s.replay = true;
+        s.via = via;
+        s.game = game;
+        s.forced = forced;
+        s
     }
 
     /// Read-only mirror of the game `host` is playing against `other`.
@@ -440,6 +471,7 @@ impl Session {
                     EndKind::Resigned => "resigned",
                     EndKind::DrawAgreed => "draw_agreed",
                     EndKind::Timeout => "timeout",
+                    EndKind::Saved => "saved",
                     _ => "",
                 };
                 (Some(k.to_string()), e.winner)
@@ -476,6 +508,7 @@ impl Session {
             Some("resigned") => Some(GameEnd { kind: EndKind::Resigned, winner: d.forced_winner }),
             Some("draw_agreed") => Some(GameEnd { kind: EndKind::DrawAgreed, winner: None }),
             Some("timeout") => Some(GameEnd { kind: EndKind::Timeout, winner: d.forced_winner }),
+            Some("saved") => Some(GameEnd { kind: EndKind::Saved, winner: None }),
             _ => None,
         };
         if self.tc.enabled() {
@@ -600,6 +633,8 @@ impl Session {
         self.draw_out = false;
         self.rematch_in = false;
         self.rematch_out = false;
+        self.rematch_in = false;
+        self.rematch_out = false;
         self.game_no += 1;
     }
 
@@ -672,6 +707,7 @@ impl Session {
                     EndKind::Resigned => "resigned",
                     EndKind::DrawAgreed => "draw_agreed",
                     EndKind::Timeout => "timeout",
+                    EndKind::Saved => "saved",
                 },
                 winner: e.winner.map(|c| c.name()),
             }),
@@ -680,6 +716,11 @@ impl Session {
             draw_out: self.draw_out,
             rematch_in: self.rematch_in,
             rematch_out: self.rematch_out,
+            save_in: self.save_in,
+            save_out: self.save_out,
+            peer_save: self.peer_caps & CAP_SAVE != 0,
+            via: self.via,
+            replay: self.replay,
             game_no: self.game_no,
             ply: self.game.moves.len(),
             spectator: self.spectator,
