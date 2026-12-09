@@ -38,6 +38,7 @@ class MainActivity : TauriActivity() {
 
     override fun onWebViewCreate(webView: WebView) {
         btBridge.attach(webView)
+        webView.addJavascriptInterface(PgnSaver(this), "CheslanFiles")
     }
 
     override fun onDestroy() {
