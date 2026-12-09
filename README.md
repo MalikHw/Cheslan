@@ -144,6 +144,7 @@ Bug reports and ideas are welcome in issues or my [Discord server](https://disco
 - **Piece images**: [Vector Chess Pieces](https://rhosgfx.itch.io/vector-chess-pieces)
 - **Move classification icons + Logo**: Kwaita (Aka my gf, She's good at drawing)
 - **[Stockfish](https://stockfishchess.org/)**: chess engine used for game review
+- **Sounds**: [lichess-org/lila](https://github.com/lichess-org/lila)
 
 LICENSE: GPL-3.0
 
