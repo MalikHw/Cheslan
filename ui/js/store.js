@@ -16,6 +16,7 @@ function store(key) {
   return {
     list: () => read(key),
     add(entry) { const l = read(key); l.unshift(entry); return write(key, l); },
+    update(id, patch) { const l = read(key); const e = l.find((x) => x.id === id); if (!e) return false; Object.assign(e, patch); return write(key, l); },
     remove(id) { return write(key, read(key).filter((e) => e.id !== id)); },
     clear: () => write(key, []),
   };
