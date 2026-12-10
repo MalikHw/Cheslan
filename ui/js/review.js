@@ -1,13 +1,21 @@
+import { sacrificeAlongPv } from './fen.js';
+
 // stockfish wasm single threaded
 const ENGINE_URL = 'vendor/stockfish/stockfish-19-lite-single.js';
 const DEPTH = 12;
 const MOVETIME_MS = 2500; // safety cap per position (slow phones)
+const MATE = 10000;
 
-class Engine {
-  constructor(url) {
+// engine score -> centipawns from the side to move's view. Mate scores sit just under +-10000 (closer = faster mate)
+const encodeScore = (kind, v) => (kind === 'cp' ? v : v > 0 ? MATE - v : -(MATE + v));
+
+export class Engine {
+  constructor(url = ENGINE_URL) {
     this.w = new Worker(url);
     this.subs = new Set();
     this.error = null;
+    this.multipv = 1;
+    this.queue = Promise.resolve(); // searches share one worker: run them one at a time
     this.w.onmessage = (e) => { const line = typeof e.data === 'string' ? e.data : String(e.data); for (const f of [...this.subs]) f(line); };
     this.w.onerror = (e) => {
       this.error = new Error(e.message || 'Stockfish worker failed to load.');
@@ -29,96 +37,143 @@ class Engine {
     this.send('uci'); await this.waitFor((l) => l === 'uciok');
     this.send('isready'); await this.waitFor((l) => l === 'readyok');
   }
-  async analyse(fen, depth = DEPTH, movetimeMs = MOVETIME_MS) {
-    let last = null;
-    const track = (l) => { if (l.startsWith('info') && l.includes(' score ') && !l.includes('lowerbound') && !l.includes('upperbound')) last = l; };
+  option(name, value) { this.send(`setoption name ${name} value ${value}`); }
+  newGame() { this.send('ucinewgame'); }
+
+  search(fen, go, multipv = 1) {
+    const run = () => this._search(fen, go, multipv);
+    this.queue = this.queue.then(run, run);
+    return this.queue;
+  }
+  async _search(fen, go, multipv) {
+    if (this.multipv !== multipv) { this.option('MultiPV', multipv); this.multipv = multipv; }
+    const lines = new Map();
+    const track = (l) => {
+      if (!l.startsWith('info') || !l.includes(' score ') || / (lower|upper)bound/.test(l)) return;
+      const sc = /score (cp|mate) (-?\d+)/.exec(l);
+      if (!sc) return;
+      const rank = Number((/ multipv (\d+)/.exec(l) || [])[1] || 1);
+      const pv = ((/ pv (.*)$/.exec(l) || [])[1] || '').trim().split(/\s+/).filter(Boolean);
+      lines.set(rank, { score: encodeScore(sc[1], parseInt(sc[2], 10)), mate: sc[1] === 'mate' ? parseInt(sc[2], 10) : null, pv });
+    };
     this.subs.add(track);
     this.send('position fen ' + fen);
-    this.send(`go depth ${depth} movetime ${movetimeMs}`);
+    this.send(go);
     const bm = await this.waitFor((l) => l.startsWith('bestmove'));
     this.subs.delete(track);
     const best = (bm.split(/\s+/)[1] || '').trim();
-    let cp = 0;
-    if (last) {
-      const m = last.match(/score (cp|mate) (-?\d+)/);
-      if (m) cp = m[1] === 'cp' ? parseInt(m[2], 10) : (parseInt(m[2], 10) > 0 ? 10000 : -10000);
-    }
-    const stmWhite = fen.split(' ')[1] === 'w';
-    return { whiteCp: stmWhite ? cp : -cp, best };
+    return { best, lines: [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v) };
+  }
+
+  // white's pov: { whiteCp, mate, best, pv, alt } (alt = the 2nd best line, when asked for)
+  async analyse(fen, depth = DEPTH, movetimeMs = MOVETIME_MS, multipv = 2) {
+    const { best, lines } = await this.search(fen, `go depth ${depth} movetime ${movetimeMs}`, multipv);
+    const sign = fen.split(' ')[1] === 'w' ? 1 : -1;
+    const top = lines[0] || { score: 0, mate: null, pv: [] };
+    const alt = lines[1] ? { whiteCp: lines[1].score * sign } : null;
+    return { whiteCp: top.score * sign, mate: top.mate == null ? null : top.mate * sign, best, pv: top.pv, alt };
   }
   terminate() { this.w.terminate(); }
 }
 
-const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-10000, Math.min(10000, cp)))) - 1);
+export const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-MATE, Math.min(MATE, cp)))) - 1);
 const moveAccuracy = (loss) => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
 
-export const CLASSES = ['checkmate', 'forced', 'brilliant', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'miss', 'mistake', 'blunder'];
+export const isMateScore = (cp) => Math.abs(cp) >= MATE - 500;
+export function evalLabel(cp) {
+  if (cp == null) return '';
+  if (isMateScore(cp)) {
+    const n = MATE - Math.abs(cp);
+    return n === 0 ? (cp > 0 ? '1-0' : '0-1') : `M${n}`;
+  }
+  const v = Math.abs(cp) / 100;
+  return (cp > 0 ? '+' : cp < 0 ? '-' : '') + v.toFixed(1);
+}
+export const evalFraction = (cp) => (cp == null ? 0.5 : winPct(cp) / 100);
+export const CLASSES = ['checkmate', 'forced', 'brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'miss', 'mistake', 'blunder'];
+const clampCp = (cp) => Math.max(-1000, Math.min(1000, cp));
 
-// loss = win-probability points lost by the mover (0..100)
-function classify({ loss, isBest, wpBefore, wpAfter, sacCp, book, prevBad, mate, forced }) {
-  if (mate) return 'checkmate'; // the move that delivered mate
+export function classify({ loss, isBest, wpBefore, wpAfter, cpBefore, cpAfter, sacrifice, altWp, book, prevBad, mate, forced }) {
   if (forced) return 'forced'; // the only legal move
-  if (sacCp <= -200 && loss < 2 && wpAfter >= 45 && wpAfter < 95 && wpBefore < 92) return 'brilliant';
-  if (prevBad && wpBefore >= 55 && loss >= 10) return 'miss';       // failed to punish the opponent's error
-  if (loss >= 20) return 'blunder';
-  if (loss >= 10) return 'mistake';
-  if (loss >= 5) return 'inaccuracy';
+  if (mate) return 'checkmate'; // the move that delivered mate
+  const swing = clampCp(cpBefore) - clampCp(cpAfter);
+  if (sacrifice >= 2 && (isBest || loss < 2) && wpAfter >= 45 && wpBefore < 92) return 'brilliant';
+  if (isBest && altWp != null && wpBefore - altWp >= 15 && wpBefore < 90 && wpAfter >= wpBefore - 2) return 'great';
+
+  const decided = wpBefore >= 90 && wpAfter >= 75; // still totally winning: shuffling the win isn't a real error
+  if (prevBad && wpBefore >= 55 && loss >= 10 && swing >= 70) return 'miss'; // failed to punish the opponent's error
+  if (loss >= 20 && swing >= 150 && !decided) return 'blunder';
+  if (loss >= 10 && swing >= 70 && !decided) return 'mistake';
+  if (loss >= 5 && swing >= 25) return 'inaccuracy';
   if (book) return 'book';
   if (isBest || loss <= 0.5) return 'best';
   if (loss < 2) return 'excellent';
   return 'good';
 }
 
+function judge(ply, before, after, prevBad) {
+  const sign = ply.mover === 'white' ? 1 : -1;
+  const cpBefore = before.whiteCp * sign;
+  const cpAfter = ply.after_state === 'mate' ? MATE : ply.after_state === 'draw' ? 0 : after.whiteCp * sign;
+  const wpBefore = winPct(cpBefore), wpAfter = winPct(cpAfter);
+  const loss = Math.max(0, wpBefore - wpAfter);
+  return {
+    loss, wpBefore, wpAfter, cpBefore, cpAfter,
+    isBest: ply.uci === before.best,
+    sacrifice: ply.after_state === 'none' ? sacrificeAlongPv(ply.fen_before, ply.uci, after.pv, ply.mover) : 0,
+    altWp: before.alt ? winPct(before.alt.whiteCp * sign) : null,
+    book: ply.book,
+    prevBad,
+    mate: ply.after_state === 'mate',
+    forced: ply.legal_count === 1,
+  };
+}
+const isBad = (cls) => cls === 'mistake' || cls === 'blunder';
+
 export function createLiveClassifier() {
-  const engine = new Engine(ENGINE_URL);
+  const engine = new Engine();
   const ready = engine.init();
+  const cache = new Map();
   let previousFen = null;
-  let previousEval = null;
   let prevBad = false;
+  const analyse = async (fen) => {
+    if (!cache.has(fen)) cache.set(fen, engine.analyse(fen, 10, 450));
+    try { return await cache.get(fen); } catch (e) { cache.delete(fen); throw e; }
+  };
   return {
     ready,
-    reset() { previousFen = null; previousEval = null; prevBad = false; },
+    reset() { previousFen = null; prevBad = false; },
+    async evalFen(fen) { await ready; return analyse(fen); },
     async classify(ply) {
       await ready;
-      const before = previousFen === ply.fen_before
-        ? previousEval
-        : await engine.analyse(ply.fen_before, 10, 450);
-      const after = await engine.analyse(ply.fen_after, 10, 450);
-      const sign = ply.mover === 'white' ? 1 : -1;
-      const cpBefore = before.whiteCp * sign;
-      const cpAfter = ply.after_state === 'mate' ? 10000
-        : ply.after_state === 'draw' ? 0
-          : after.whiteCp * sign;
-      const wpBefore = winPct(cpBefore), wpAfter = winPct(cpAfter);
-      const loss = Math.max(0, wpBefore - wpAfter);
-      const result = classify({
-        loss,
-        isBest: ply.uci === before.best,
-        wpBefore,
-        wpAfter,
-        sacCp: ply.sac_cp,
-        book: ply.book,
-        prevBad,
-        mate: ply.after_state === 'mate',
-        forced: ply.legal_count === 1,
-      });
-      prevBad = result === 'mistake' || result === 'blunder';
+      const before = await analyse(ply.fen_before);
+      const after = await analyse(ply.fen_after);
+      const result = classify(judge(ply, before, after, previousFen === ply.fen_before ? prevBad : false));
+      prevBad = isBad(result);
       previousFen = ply.fen_after;
-      previousEval = after;
       return result;
     },
     terminate() { engine.terminate(); },
   };
 }
 
-/**
- * @param plies  output of get_review_input
- * @param onProgress (done,total)
- * @param token  {cancelled:boolean}
- * @returns {white:{counts,accuracy}, black:{counts,accuracy}} or null if cancelled
- */
+export async function analysePositions(fens, onProgress, token) {
+  const eng = new Engine();
+  try {
+    await eng.init();
+    const out = [];
+    for (let i = 0; i < fens.length; i++) {
+      if (token && token.cancelled) return null;
+      out.push((await eng.analyse(fens[i], 10, 400, 1)).whiteCp);
+      if (onProgress) onProgress(i + 1, fens.length);
+    }
+    return out;
+  } finally {
+    eng.terminate();
+  }
+}
 export async function runReview(plies, onProgress, token) {
-  const eng = new Engine(ENGINE_URL);
+  const eng = new Engine();
   try {
     await eng.init();
     const n = plies.length;
@@ -133,19 +188,12 @@ export async function runReview(plies, onProgress, token) {
     let prevBad = false;
     for (let i = 0; i < n; i++) {
       const p = plies[i];
-      const sign = p.mover === 'white' ? 1 : -1;
-      const cpBefore = evals[i].whiteCp * sign;
-      let cpAfter;
-      if (p.after_state === 'mate') cpAfter = 10000;
-      else if (p.after_state === 'draw') cpAfter = 0;
-      else if (i + 1 < n) cpAfter = evals[i + 1].whiteCp * sign;
-      else cpAfter = (await eng.analyse(p.fen_after)).whiteCp * sign;
-      const wpBefore = winPct(cpBefore), wpAfter = winPct(cpAfter);
-      const loss = Math.max(0, wpBefore - wpAfter);
-      const cls = classify({ loss, isBest: p.uci === evals[i].best, wpBefore, wpAfter, sacCp: p.sac_cp, book: p.book, prevBad, mate: p.after_state === 'mate', forced: p.legal_count === 1 });
-      prevBad = cls === 'mistake' || cls === 'blunder';
+      const after = i + 1 < n ? evals[i + 1] : (p.after_state === 'none' ? await eng.analyse(p.fen_after) : null);
+      const j = judge(p, evals[i], after, prevBad);
+      const cls = classify(j);
+      prevBad = isBad(cls);
       const r = res[p.mover];
-      r.counts[cls]++; r.accSum += moveAccuracy(loss); r.moves++;
+      r.counts[cls]++; r.accSum += moveAccuracy(j.loss); r.moves++;
     }
     for (const c of ['white', 'black']) {
       res[c].accuracy = res[c].moves ? Math.round((res[c].accSum / res[c].moves) * 10) / 10 : null;
