@@ -2,6 +2,7 @@ mod btdesk;
 mod commands;
 mod net;
 mod protocol;
+mod secure;
 mod state;
 mod updater;
 
@@ -59,6 +60,15 @@ pub fn run() {
             commands::bt_make_discoverable,
             commands::bt_connect,
             commands::spectate,
+            commands::set_room_pin,
+            commands::submit_pin,
+            commands::kick_spectator,
+            commands::lock_spectator_chat,
+            commands::claim_win,
+            commands::start_solo,
+            commands::bot_move,
+            commands::bot_draw_response,
+            commands::save_pgn_file,
             commands::respond_challenge,
             commands::cancel_challenge,
             commands::get_phase,

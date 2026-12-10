@@ -12,6 +12,7 @@
       <h1 id="app-title" role="button" tabindex="0" title="Settings" aria-label="ChesLan, open settings">ChesLan</h1>
       <p id="subtitle">by MalikHw47</p>
       <button id="btn-history" class="icon-btn history-open" type="button" aria-label="Game history" title="Game history"><img src="assets/icons/history.svg" alt="" aria-hidden="true"></button>
+      <button id="btn-spectators" class="icon-btn spec-open" type="button" aria-label="Spectators" title="Spectators" hidden><img src="assets/icons/spectators.svg" alt="" aria-hidden="true"><span id="spec-count" class="spec-count">0</span></button>
     </header>
 
     <!-- lobby -->
@@ -166,6 +167,7 @@
     </section>
   </div>
 
+  <button id="btn-mute" class="mute-btn" type="button" aria-pressed="false" aria-label="Mute sounds" title="Mute sounds"><span class="ico" aria-hidden="true"></span></button>
   <button id="btn-version" class="version-btn" type="button" title="Check for updates">v…</button>
   <div id="move-entry" class="move-entry" hidden aria-live="polite"><span id="move-entry-text"></span><i class="caret" aria-hidden="true"></i></div>
   <div id="modal-root"></div>

@@ -1,4 +1,4 @@
-use crate::{net, protocol::*, state::*};
+use crate::{net, protocol::*, secure, state::*};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use cheslan_core::{eco, game::{Game, Outcome}, review, types::*};
 use rand::Rng;
@@ -7,7 +7,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{atomic::Ordering, Arc},
 };
-use tauri::State;
+use tauri::{Manager, State};
 
 type Sh<'a> = State<'a, Arc<Shared>>;
 
@@ -89,6 +89,7 @@ fn replay_end(kind: Option<&str>, winner: Option<Color>) -> Option<GameEnd> {
         Some("resigned") => Some(GameEnd { kind: EndKind::Resigned, winner }),
         Some("timeout") => Some(GameEnd { kind: EndKind::Timeout, winner }),
         Some("draw_agreed") => Some(GameEnd { kind: EndKind::DrawAgreed, winner: None }),
+        Some("abandoned") => Some(GameEnd { kind: EndKind::Abandoned, winner }),
         _ => None,
     }
 }
@@ -101,6 +102,7 @@ pub struct ProfileDto {
     pub name: String,
     pub os: String,
     pub avatar: Option<String>,
+    pub prot: u32,
 }
 
 #[derive(Deserialize)]
@@ -168,7 +170,7 @@ pub struct ReviewPly {
 #[tauri::command]
 pub fn get_profile(sh: Sh<'_>) -> Option<ProfileDto> {
     let g = sh.inner.lock().unwrap();
-    g.profile.as_ref().map(|p| ProfileDto { id: sh.my_id.clone(), name: p.name.clone(), os: my_os(), avatar: p.avatar_data_url.clone() })
+    g.profile.as_ref().map(|p| ProfileDto { id: sh.my_id.clone(), name: p.name.clone(), os: my_os(), avatar: p.avatar_data_url.clone(), proto: PROTO_VERSION })
 }
 
 #[tauri::command]
@@ -199,7 +201,7 @@ pub fn save_profile(sh: Sh<'_>, name: String, avatar_png: Option<String>, avatar
         prof.thumb_b64 = Some(B64.encode(&thumb));
     }
     std::fs::write(dir.join("profile.json"), serde_json::json!({ "name": name }).to_string()).map_err(|e| e.to_string())?;
-    let dto = ProfileDto { id: sh.my_id.clone(), name, os: my_os(), avatar: prof.avatar_data_url.clone() };
+    let dto = ProfileDto { id: sh.my_id.clone(), name, os: my_os(), avatar: prof.avatar_data_url.clone(), proto: PROTO_VERSION };
     g.profile = Some(prof);
     Ok(dto)
 }
@@ -213,21 +215,54 @@ pub fn list_peers(sh: Sh<'_>) -> Vec<PlayerDto> {
 }
 
 #[tauri::command]
-pub async fn challenge(sh: Sh<'_>, peer_id: String, settings: GameSettings) -> Result<(), String> {
+pub async fn challenge(sh: Sh<'_>, peer_id: String, settings: GameSettings, pin: Option<String>) -> Result<(), String> {
     let (tc, color, pgn) = settings.parse()?;
-    net::challenge_peer(sh.inner().clone(), peer_id, tc, color, pgn).await
+    net::challenge_peer(sh.inner().clone(), peer_id, tc, color, pgn, pin_key(pin)).await
 }
 
 #[tauri::command]
-pub async fn spectate(sh: Sh<'_>, peer_id: String) -> Result<(), String> {
-    net::spectate_peer(sh.inner().clone(), peer_id).await
+pub async fn spectate(sh: Sh<'_>, peer_id: String, pin: Option<String>) -> Result<(), String> {
+    net::spectate_peer(sh.inner().clone(), peer_id, pin_key(pin)).await
 }
 
 #[tauri::command]
-pub async fn challenge_ip(sh: Sh<'_>, addr: String, settings: GameSettings) -> Result<(), String> {
+pub async fn challenge_ip(sh: Sh<'_>, addr: String, settings: GameSettings, pin: Option<String>) -> Result<(), String> {
     let (tc, color, pgn) = settings.parse()?;
     let sa = parse_peer_addr(&addr)?;
-    net::challenge_addr(sh.inner().clone(), sa, tc, color, pgn).await
+    net::challenge_addr(sh.inner().clone(), sa, tc, color, pgn, pin_key(pin)).await
+}
+
+fn pin_key(pin: Option<String>) -> Option<secure::RoomKey> {
+    pin.filter(|p| !p.is_empty()).map(|p| secure::room_key(&p))
+}
+
+// set (or clear with None / "") the PIN that protects *our* room. off by default
+#[tauri::command]
+pub fn set_room_pin(sh: Sh<'_>, pin: Option<String>) -> Result<bool, String> {
+    let rk = match pin.as_deref().filter(|p| !p.is_empty()) {
+        Some(p) => {
+            if !secure::valid_pin(p) {
+                return Err(format!("The PIN needs {PIN_MIN}-{PIN_MAX} characters."));
+            }
+            Some(secure::room_key(p))
+        }
+        None => None,
+    };
+    sh.inner.lock().unwrap().room_key = rk;
+    Ok(rk.is_some())
+}
+
+// The host asked for a PIN (event "pin-required"): answer on the same link
+#[tauri::command]
+pub fn submit_pin(sh: Sh<'_>, pin: String) -> Result<(), String> {
+    let mut g = sh.inner.lock().unwrap();
+    let inner = &mut *g;
+    let crypto = inner.link.as_ref().map(|l| l.crypto.clone()).ok_or("The connection is gone. Try again.".to_string())?;
+    let nonce = crypto.take_nonce().ok_or("Nothing is waiting for a PIN.".to_string())?;
+    let rk = secure::room_key(&pin);
+    inner.pending_room_key = Some(rk);
+    net::answer_pin(inner, &crypto, &rk, &nonce);
+    Ok(())
 }
 
 // port of the local game listener. The Android Bluetooth bridge forwards incoming RFCOMM links to it

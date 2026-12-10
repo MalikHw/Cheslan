@@ -10,6 +10,11 @@ pub const MAX_NAME_CHARS: usize = 24;
 pub const MAX_THUMB_BYTES: usize = 64 * 1024;
 pub const RECONNECT_POLLS: u8 = 10;
 pub const CAP_SAVE: u32 = 1;
+// secs an opponent may stay disconnected before the other side can claim the win
+pub const CLAIM_GRACE_SECS: u64 = 30;
+// max PIN length (min is 4)
+pub const PIN_MIN: usize = 4;
+pub const PIN_MAX: usize = 16;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct TimeControl {
@@ -47,6 +52,9 @@ pub struct Beacon {
     pub avatar_hash: String,
     #[serde(default)]
     pub in_game: bool,
+    // room is protected by a PIN (secure.rs)
+    #[serde(default)]
+    pub pin: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -95,9 +103,26 @@ pub enum Msg {
     SaveReq,
     SaveAccept,
     SaveDecline,
-    // Messages from newer versions we don't know: ignored instead of killing the link
+    // protocol version mismatch: sent instead of Busy so the other side can say why
+    Version { v: u32 },
+    // room PIN handshake (secure.rs). only ever sent to / by peers that use a PIN
+    PinRequired { nonce: String },
+    PinProof { nonce: String, proof: String },
+    PinBad,
+    // spectator moderation (host -> spectator) and the live spectator list
+    Kicked,
+    ChatLocked { locked: bool },
+    SpecList { list: Vec<SpecEntry> },
+    // messages from newer versions we don't know: ignored instead of killing the link
     #[serde(other)]
     Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct SpecEntry {
+    pub id: u64,
+    pub name: String,
+    pub locked: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
