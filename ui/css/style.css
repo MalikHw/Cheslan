@@ -1635,3 +1635,54 @@ body:has(#app.game-layout) .version-btn {
 @media (prefers-reduced-motion: reduce) {
     .move-entry.bad, .move-entry .caret { animation: none; }
 }
+
+/* spectators (top right), mute, eval bar */
+.brand .spec-open { position: absolute; top: 2px; right: 0; width: auto; min-width: 40px; height: 40px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; }
+.brand .spec-open img { width: 22px; height: 22px; }
+.spec-count { font-size: .9rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.spec-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 55dvh; overflow: auto; }
+.spec-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.spec-row .spec-name { flex: 1 1 100px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spec-row .btn { padding: 6px 10px; font-size: .85rem; }
+
+.mute-btn {
+    position: fixed; right: calc(8px + env(safe-area-inset-right)); bottom: calc(6px + env(safe-area-inset-bottom));
+    z-index: 10; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+    background: none; color: var(--muted); opacity: .75; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.mute-btn:hover { opacity: 1; }
+.mute-btn .ico { width: 22px; height: 22px; background: currentColor; -webkit-mask: url(../assets/icons/mute.svg) center / contain no-repeat; mask: url(../assets/icons/mute.svg) center / contain no-repeat; }
+.mute-btn.on { color: #e5484d; opacity: 1; }
+
+#eval-bar { position: absolute; left: -10px; top: 0; bottom: 0; width: 7px; border-radius: 4px; overflow: hidden; background: #24282b; pointer-events: none; z-index: 3; box-shadow: 0 0 0 1px rgba(255, 255, 255, .15); }
+#eval-bar .eb-white { position: absolute; left: 0; right: 0; bottom: 0; height: var(--w, 50%); background: #f1f1f1; transition: height .35s ease; }
+#eval-bar.flip .eb-white { bottom: auto; top: 0; }
+#eval-bar.pending { opacity: .45; }
+
+/* banner countdown + claim win */
+.banner:has(.claim-btn) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.claim-btn { padding: 6px 12px; }
+.claim-btn[hidden] { display: none; }
+
+/* history stats, rows */
+.hist-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 10px; padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; font-size: .9rem; color: var(--muted); }
+.hist-stats b { color: var(--text, #fff); font-variant-numeric: tabular-nums; }
+.hist-row { display: flex; gap: 6px; align-items: stretch; }
+.hist-row .hist-item { flex: 1 1 auto; min-width: 0; }
+.hist-row .hist-save { flex: 0 0 auto; padding: 6px 10px; font-size: .8rem; }
+
+/* Play Alone */
+.peer.alone .alone-avatar { display: flex; align-items: center; justify-content: center; font-size: 1.4rem; background: var(--surface-2); }
+.peer .os.locked { color: #f2b233; }
+.alone-options { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 12px; }
+.alone-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 14px; }
+.alone-opt small, .bot-level small { color: var(--muted); font-weight: 400; }
+.bot-levels { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 12px; }
+.bot-level { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px; text-align: left; padding: 10px 14px; }
+.bot-level .lvl-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--lvl); box-shadow: 0 0 0 2px rgba(255, 255, 255, .15); }
+#app.solo #chat-dock, #app.solo #btn-chat { display: none; }
+
+/* settings: room PIN */
+.pin-row { display: flex; gap: 8px; align-items: center; }
+.pin-row input { flex: 1 1 auto; min-width: 0; }
