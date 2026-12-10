@@ -102,7 +102,7 @@ pub struct ProfileDto {
     pub name: String,
     pub os: String,
     pub avatar: Option<String>,
-    pub prot: u32,
+    pub proto: u32,
 }
 
 #[derive(Deserialize)]
@@ -304,13 +304,13 @@ pub async fn bt_connect(bt: Bt<'_>, address: String) -> Result<u16, ()> { Ok(bt.
 /// Challenge somebody through the Android Bluetooth bridge: 127.0.0.1:<port> is piped to an RFCOMM socket by BtBridge.kt
 /// `name` is the Bluetooth device name (only used for the "waiting..." dialog. the real profile arrives with accept)
 #[tauri::command]
-pub async fn challenge_bridge(sh: Sh<'_>, port: u16, name: String, settings: GameSettings) -> Result<(), String> {
+pub async fn challenge_bridge(sh: Sh<'_>, port: u16, name: String, settings: GameSettings, pin:Option<String>) -> Result<(), String> {
     let (tc, color, pgn) = settings.parse()?;
     if port == 0 {
         return Err("Bad Bluetooth bridge port.".into());
     }
     let sa = SocketAddr::from(([127, 0, 0, 1], port));
-    net::challenge_addr_named(sh.inner().clone(), sa, peer_name(&name), "Bluetooth".into(), tc, color, pgn).await
+    net::challenge_addr_named(sh.inner().clone(), sa, peer_name(&name), "Bluetooth".into(), tc, color, pgn, pin_key(pin)).await
 }
 
 #[tauri::command]
@@ -328,6 +328,9 @@ pub fn respond_challenge(sh: Sh<'_>, accept: bool) -> Result<(), String> {
             let mut sess = Session::new(me, opp, challenger.opp(), 1, tc, sid.clone(), false);
             sess.peer_caps = inner.pending_caps;
             sess.via = inner.pending_via;
+            let secure_link = inner.link.as_ref().map(|l| l.crypto.is_secure()).unwrap_or(false);
+            sess.room_key = if secure_link { inner.pending_room_key } else { None };
+            inner.pending_room_key = None;
             if let Some(pgn) = inner.pending_pgn.take() {
                 if let Ok(game) = Game::from_pgn(&pgn) {
                     sess.with_game(game);
@@ -340,6 +343,7 @@ pub fn respond_challenge(sh: Sh<'_>, accept: bool) -> Result<(), String> {
             send(inner, Msg::Decline);
             inner.link = None;
             inner.pending_pgn = None;
+            inner.pending_room_key = None;
             inner.phase = Phase::Idle;
         }
     }
@@ -391,12 +395,12 @@ pub fn make_move(sh: Sh<'_>, uci: String) -> Result<SessionDto, String> {
     if s.end().is_some() {
         return Err("The game is over.".into());
     }
-    if s.game.pos.side != s.my_color {
+    let mover = if s.mode == Mode::Local { s.game.pos.side } else { s.my_color };
+    if s.game.pos.side != mover {
         return Err("It's not your turn.".into());
     }
     let m = Move::parse_uci(&uci).ok_or("Malformed move.".to_string())?;
     let ply_before = s.game.moves.len();
-    let mover = s.my_color;
     s.game.play(m)?;
     clear_requests(s);
     s.after_move(mover, ply_before, None);
@@ -431,7 +435,8 @@ pub fn resign(sh: Sh<'_>) -> Result<(), String> {
         if s.end().is_some() || !s.connected {
             return None;
         }
-        s.finish(GameEnd { kind: EndKind::Resigned, winner: Some(s.my_color.opp()) });
+        let loser = if s.mode == Mode::Local { s.game.pos.side } else { s.my_color };
+        s.finish(GameEnd { kind: EndKind::Resigned, winner: Some(loser.opp()) });
         Some(Msg::Resign)
     })
 }
@@ -442,8 +447,40 @@ pub fn offer_draw(sh: Sh<'_>) -> Result<(), String> {
         if s.end().is_some() || !s.connected || s.draw_out {
             return None;
         }
+        if s.mode == Mode::Local {
+            // both players hold the same device: shaking hands is instant
+            s.finish(GameEnd { kind: EndKind::DrawAgreed, winner: None });
+            return None;
+        }
         s.draw_out = true;
         Some(Msg::DrawOffer)
+    })
+}
+
+#[tauri::command]
+pub fn bot_draw_response(sh: Sh<'_>, accept: bool) -> Result<(), String> {
+    with_live_session(sh.inner(), |s, _| {
+        if s.mode != Mode::Bot || !s.draw_out || s.end().is_some() {
+            return None;
+        }
+        s.draw_out = false;
+        if accept {
+            s.finish(GameEnd { kind: EndKind::DrawAgreed, winner: None });
+        }
+        None
+    })
+}
+
+#[tauri::command]
+pub fn claim_win(sh: Sh<'_>) -> Result<(), String> {
+    with_live_session(sh.inner(), |s, _| {
+        if !s.can_claim() {
+            return None;
+        }
+        s.finish(GameEnd { kind: EndKind::Abandoned, winner: Some(s.my_color) });
+        // later resume attempts from that side are refused
+        s.opp_left = true;
+        None
     })
 }
 
@@ -466,7 +503,7 @@ pub fn respond_draw(sh: Sh<'_>, accept: bool) -> Result<(), String> {
 #[tauri::command]
 pub fn request_save(sh: Sh<'_>) -> Result<(), String> {
     with_live_session(sh.inner(), |s, _| {
-        if s.end().is_some() || !s.connected || s.save_out || s.game.moves.is_empty() || s.peer_caps & CAP_SAVE == 0 {
+        if s.mode != Mode::Online || s.end().is_some() || !s.connected || s.save_out || s.game.moves.is_empty() || s.peer_caps & CAP_SAVE == 0 {
             return None;
         }
         if s.save_in {
@@ -520,7 +557,7 @@ pub fn open_replay(sh: Sh<'_>, pgn: String, my_color: String, opp_name: String, 
             return Err("Finish or cancel the current challenge first.".into());
         }
         let me = sh.me_dto(inner);
-        let opp = PlayerDto { id: String::new(), name: peer_name(&opp_name), os: clean_os(&opp_os), avatar: None, in_game: false };
+        let opp = PlayerDto { id: String::new(), name: peer_name(&opp_name), os: clean_os(&opp_os), avatar: None, in_game: false, proto: PROTO_VERSION, locked: false };
         inner.session = Some(Session::new_replay(me, opp, my, game, forced, via));
         inner.phase = Phase::Replay;
     }
@@ -538,6 +575,12 @@ pub fn send_chat(sh: Sh<'_>, text: String) -> Result<String, String> {
     let session = g.session.as_ref();
     if session.is_some_and(|s| s.replay) {
         return Err("Chat isn't available in a replay.".into());
+    }
+    if session.is_some_and(|s| s.mode != Mode::Online) {
+        return Err("There's nobody to chat with here.".into());
+    }
+    if session.is_some_and(|s| s.spectator && s.chat_locked) {
+        return Err("The host locked your chat.".into());
     }
     if !session.is_some_and(|s| s.connected) {
         return Err("Opponent is disconnected.".into());
@@ -557,6 +600,14 @@ pub fn send_chat(sh: Sh<'_>, text: String) -> Result<String, String> {
 pub fn request_rematch(sh: Sh<'_>) -> Result<(), String> {
     with_live_session(sh.inner(), |s, _| {
         if s.end().is_none() || !s.connected || s.rematch_out {
+            return None;
+        }
+        if s.mode == Mode::Bot {
+            s.restart_swapped();
+            return None;
+        }
+        if s.mode == Mode::Local {
+            s.restart_same();
             return None;
         }
         if s.rematch_in {
@@ -598,6 +649,7 @@ pub fn leave_game(sh: Sh<'_>) {
         inner.session = None;
         inner.pending = None;
         inner.pending_pgn = None;
+        inner.pending_room_key = None;
         inner.peer_addr = None;
         inner.phase = Phase::Idle;
     }
@@ -639,4 +691,147 @@ pub fn get_review_input(sh: Sh<'_>) -> Result<Vec<ReviewPly>, String> {
             }
         })
         .collect())
+}
+
+// spectator moderation
+#[tauri::command]
+pub fn kick_spectator(sh: Sh<'_>, id: u64) -> Result<(), String> {
+    {
+        let mut g = sh.inner.lock().unwrap();
+        let inner = &mut *g;
+        let idx = inner.spectators.iter().position(|sp| sp.id == id).ok_or("That spectator already left.".to_string())?;
+        let sp = inner.spectators.remove(idx);
+        let _ = sp.tx.send(Msg::Kicked);
+        sync_spec_lists(inner);
+    }
+    sh.emit_state();
+    Ok(())
+}
+
+/// Mute / unmute one spectator's chat.
+#[tauri::command]
+pub fn lock_spectator_chat(sh: Sh<'_>, id: u64, locked: bool) -> Result<(), String> {
+    {
+        let mut g = sh.inner.lock().unwrap();
+        let inner = &mut *g;
+        let sp = inner.spectators.iter_mut().find(|sp| sp.id == id).ok_or("That spectator already left.".to_string())?;
+        sp.locked = locked;
+        let _ = sp.tx.send(Msg::ChatLocked { locked });
+        sync_spec_lists(inner);
+    }
+    sh.emit_state();
+    Ok(())
+}
+
+// play alone (same device / Stockfish)
+
+const BOT_LEVELS: [(&str, &str); 6] = [
+    ("easy", "Easy"),
+    ("normal", "Normal"),
+    ("hard", "Hard"),
+    ("harder", "Harder"),
+    ("insane", "Insane"),
+    ("demon", "Demon"),
+];
+
+fn solo_player(id: &str, name: &str, os: &str) -> PlayerDto {
+    PlayerDto { id: id.into(), name: name.into(), os: os.into(), avatar: None, in_game: false, proto: PROTO_VERSION, locked: false }
+}
+
+#[tauri::command]
+pub fn start_solo(sh: Sh<'_>, mode: String, level: Option<String>, settings: GameSettings) -> Result<(), String> {
+    let (tc, color, pgn) = settings.parse()?;
+    {
+        let mut g = sh.inner.lock().unwrap();
+        let inner = &mut *g;
+        if !matches!(inner.phase, Phase::Idle) {
+            return Err("You're already in a game.".into());
+        }
+        if inner.profile.is_none() {
+            return Err("Save your profile first.".into());
+        }
+        let mut me = sh.me_dto(inner);
+        let mut sess = match mode.as_str() {
+            "local" => {
+                me.name = "Player 1".into();
+                Session::new_solo(Mode::Local, me, solo_player("local", "Player 2", "Local"), Color::White, tc, None)
+            }
+            "bot" => {
+                let level = level.unwrap_or_else(|| "normal".into());
+                let label = BOT_LEVELS.iter().find(|(k, _)| *k == level).map(|(_, l)| *l).ok_or("Unknown difficulty.".to_string())?;
+                let mine = pick_challenger_color(&color);
+                Session::new_solo(Mode::Bot, me, solo_player("bot", &format!("Stockfish ({label})"), "Bot"), mine, tc, Some(level))
+            }
+            _ => return Err("Unknown mode.".into()),
+        };
+        if let Some(pgn) = pgn {
+            if let Ok(game) = Game::from_pgn(&pgn) {
+                sess.with_game(game);
+            }
+        }
+        inner.link = None;
+        inner.session = Some(sess);
+        inner.phase = Phase::Playing;
+    }
+    sh.emit_state();
+    Ok(())
+}
+
+// play the bot's move (chosen by the UI's engine)
+#[tauri::command]
+pub fn bot_move(sh: Sh<'_>, uci: String) -> Result<SessionDto, String> {
+    let dto = {
+        let mut g = sh.inner.lock().unwrap();
+        let s = g.session.as_mut().ok_or("No game in progress.".to_string())?;
+        if s.mode != Mode::Bot {
+            return Err("Not a bot game.".into());
+        }
+        if s.end().is_some() {
+            return Err("The game is over.".into());
+        }
+        let bot = s.my_color.opp();
+        if s.game.pos.side != bot {
+            return Err("It's not the bot's turn.".into());
+        }
+        let m = Move::parse_uci(&uci).ok_or("Malformed move.".to_string())?;
+        let ply_before = s.game.moves.len();
+        s.game.play(m)?;
+        clear_requests(s);
+        s.after_move(bot, ply_before, None);
+        s.dto()
+    };
+    sh.emit_state();
+    Ok(dto)
+}
+
+// save .pgn
+#[tauri::command]
+pub fn save_pgn_file(app: tauri::AppHandle, filename: String, contents: String) -> Result<String, String> {
+    if contents.len() > 8_000_000 {
+        return Err("That file is too big.".into());
+    }
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().document_dir())
+        .or_else(|_| app.path().app_local_data_dir())
+        .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut stem: String = filename
+        .trim_end_matches(".pgn")
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .take(80)
+        .collect();
+    if stem.is_empty() {
+        stem = "cheslan-game".into();
+    }
+    let mut path = dir.join(format!("{stem}.pgn"));
+    let mut n = 1;
+    while path.exists() && n < 1000 {
+        path = dir.join(format!("{stem}-{n}.pgn"));
+        n += 1;
+    }
+    std::fs::write(&path, contents).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
 }
