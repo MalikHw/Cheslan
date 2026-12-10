@@ -1,4 +1,5 @@
 use crate::protocol::*;
+use crate::secure::{Crypto, RoomKey};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use cheslan_core::{eco, game::*, types::*};
 use rand::{distributions::Alphanumeric, Rng};
@@ -10,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicU16, AtomicU64},
-        Mutex,
+        Arc, Mutex,
     },
     time::Instant,
 };
@@ -92,8 +93,10 @@ pub struct PlayerDto {
     pub name: String,
     pub os: String,
     pub avatar: Option<String>,
-    /// Peer is currently playing a game (spectatable). Always false for session players.
+    // Peer is currently playing a game (spectatable). Always false for session players.
     pub in_game: bool,
+    pub proto:u32,
+    pub locked: bool,
 }
 
 pub struct Peer {
@@ -134,6 +137,7 @@ impl Phase {
 pub struct Link {
     pub id: u64,
     pub tx: UnboundedSender<Msg>,
+    pub crypto: Arc<Crypto>,
 }
 
 /// A spectator attached to *our* game.
@@ -141,6 +145,7 @@ pub struct SpecLink {
     pub id: u64,
     pub name: String,
     pub tx: UnboundedSender<Msg>,
+    pub locked: bool,
 }
 
 /// Who the two players are, from a spectator's point of view.
@@ -160,6 +165,7 @@ pub enum EndKind {
     DrawAgreed,
     Timeout,
     Saved,
+    Abandoned,
 }
 
 #[derive(Clone, Copy, Debug)]

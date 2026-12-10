@@ -14,7 +14,7 @@ pub const ENC_FLAG: u32 = 0x8000_0000;
 const SALT: &[u8] = b"cheslan-room-pin-v1";
 const ROUNDS: u32 = 60_000;
 
-pub fn room_key(pin: &str)-> RoomKy {
+pub fn room_key(pin: &str) -> RoomKey {
     let mut out = [0u8; 32];
     pbkdf2::pbkdf2_hmac::<Sha256>(pin.as_bytes(), SALT, ROUNDS, &mut out);
     out
@@ -85,7 +85,7 @@ pub struct Crypto {
 
 impl Crypto {
     pub fn new(role: u8) -> Arc<Crypto> {
-        Arc::new(Crypto { role, sMutex::new(State { key: None, tx_on: false, rx_required: false, tx_ctr: 0, rx_ctr: 0, nonce: None }) })
+        Arc::new(Crypto { role, st: Mutex::new(State { key: None, tx_on: false, rx_required: false, tx_ctr: 0, rx_ctr: 0, nonce: None }) })
     }
 
     pub fn is_secure(&self) -> bool {
