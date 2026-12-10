@@ -18,6 +18,7 @@ use std::{
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc::UnboundedSender;
 
+// for ANYONE wondering why are the comments like that: because learned that /// is valid, and because '---------- shit ----------' is cool, NOT necessarily mean this is llm output:
 // ---------- sanitising helpers ----------
 
 pub fn clean_text(s: &str, max: usize) -> String {
@@ -95,7 +96,7 @@ pub struct PlayerDto {
     pub avatar: Option<String>,
     // Peer is currently playing a game (spectatable). Always false for session players.
     pub in_game: bool,
-    pub proto:u32,
+    pub proto: u32,
     pub locked: bool,
 }
 
@@ -165,6 +166,7 @@ pub enum EndKind {
     DrawAgreed,
     Timeout,
     Saved,
+    /// The opponent dropped / left and the win was claimed.
     Abandoned,
 }
 
@@ -179,6 +181,23 @@ pub enum Reconnect {
     None,
     Trying(u8),
     GaveUp,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Online,
+    Local,
+    Bot,
+}
+
+impl Mode {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Mode::Online => "online",
+            Mode::Local => "local",
+            Mode::Bot => "bot",
+        }
+    }
 }
 
 pub struct Clock {
@@ -215,6 +234,13 @@ pub struct Session {
     /// True for a read-only mirror of someone else's game.
     pub spectator: bool,
     pub spec: Option<SpecInfo>,
+    pub mode: Mode,
+    pub bot_level: Option<String>,
+    pub room_key: Option<RoomKey>,
+    pub disconnected_at: Option<Instant>,
+    pub spec_own: Vec<SpecEntry>,
+    pub spec_other: Vec<SpecEntry>,
+    pub chat_locked: bool,
 }
 
 pub struct Inner {
@@ -231,6 +257,9 @@ pub struct Inner {
     pub pending_via: &'static str,
     pub peer_addr: Option<SocketAddr>,
     pub spectators: Vec<SpecLink>,
+    pub room_key: Option<RoomKey>,
+    pub pending_room_key: Option<RoomKey>,
+    pub pin_fails: (u32, Option<Instant>),
 }
 
 pub struct Shared {
@@ -258,7 +287,7 @@ impl Shared {
             my_id,
             game_port: AtomicU16::new(GAME_PORT),
             conn_seq: AtomicU64::new(0),
-            inner: Mutex::new(Inner { profile, peers: HashMap::new(), link: None, phase: Phase::Idle, session: None, data_dir, pending: None, pending_pgn: None, pending_caps: 0, pending_via: "lan", peer_addr: None, spectators: Vec::new() }),
+            inner: Mutex::new(Inner { profile, peers: HashMap::new(), link: None, phase: Phase::Idle, session: None, data_dir, pending: None, pending_pgn: None, pending_caps: 0, pending_via: "lan", peer_addr: None, spectators: Vec::new(), room_key: None, pending_room_key: None, pin_fails: (0, None) }),
         }
     }
 
@@ -280,6 +309,8 @@ impl Shared {
             os: my_os(),
             avatar: p.and_then(|p| p.avatar_data_url.clone()),
             in_game: false,
+            proto: PROTO_VERSION,
+            locked: false,
         }
     }
 
@@ -329,6 +360,25 @@ pub fn dto_to_wire(p: &PlayerDto) -> WireProfile {
     }
 }
 
+pub fn spec_entries(inner: &Inner) -> Vec<SpecEntry> {
+    inner.spectators.iter().map(|sp| SpecEntry { id: sp.id, name: sp.name.clone(), locked: sp.locked }).collect()
+}
+
+pub fn sync_spec_lists(inner: &mut Inner) {
+    let own = spec_entries(inner);
+    let mut combined = own.clone();
+    let mut player = false;
+    if let Some(s) = inner.session.as_mut() {
+        s.spec_own = own.clone();
+        combined.extend(s.spec_other.iter().cloned());
+        player = !s.spectator && !s.replay;
+    }
+    if player {
+        send(inner, Msg::SpecList { list: own });
+        fan_out(inner, &Msg::SpecList { list: combined }, None);
+    }
+}
+
 // ---------- session & DTOs ----------
 
 #[derive(Serialize)]
@@ -371,6 +421,17 @@ pub struct ReconnectDto {
     pub state: &'static str,
     pub attempt: u8,
     pub max: u8,
+    pub elapsed_ms: u64,
+    pub grace_ms: u64,
+    pub can_claim: bool,
+}
+#[derive(Serialize)]
+pub struct SpecDto {
+    pub id: u64,
+    pub name: String,
+    pub locked: bool,
+    // attached to us: we can kick / mute it
+    pub mine: bool,
 }
 #[derive(Serialize)]
 pub struct SessionDto {
@@ -405,6 +466,10 @@ pub struct SessionDto {
     pub game_no: u32,
     pub ply: usize,
     pub spectator: bool,
+    pub mode: &'static str,
+    pub bot_level: Option<String>,
+    pub spectators: Vec<SpecDto>,
+    pub chat_locked: bool,
 }
 
 impl Session {
@@ -434,7 +499,30 @@ impl Session {
             game_no,
             spectator: false,
             spec: None,
+            mode: Mode::Online,
+            bot_level: None,
+            room_key: None,
+            disconnected_at: None,
+            spec_own: Vec::new(),
+            spec_other: Vec::new(),
+            chat_locked: false,
         }
+    }
+
+    // same-device game: two players (Mode::Local) or you against stohfih (Mode::Bot)
+    pub fn new_solo(mode: Mode, me: PlayerDto, opp: PlayerDto, my_color: Color, tc: TimeControl, bot_level: Option<String>) -> Session {
+        let mut s = Session::new(me, opp, my_color, 1, tc, random_alnum(16), false);
+        s.mode = mode;
+        s.bot_level = bot_level;
+        s
+    }
+
+    // opponent is gone long enough and the game is still open
+    pub fn can_claim(&self) -> bool {
+        if self.mode != Mode::Online || self.spectator || self.replay || self.connected || self.end().is_some() {
+            return false;
+        }
+        self.opp_left || self.disconnected_at.map(|t| t.elapsed().as_secs() >= CLAIM_GRACE_SECS).unwrap_or(false)
     }
 
     // read-only replay of a finished game (local history)
@@ -480,6 +568,7 @@ impl Session {
                     EndKind::DrawAgreed => "draw_agreed",
                     EndKind::Timeout => "timeout",
                     EndKind::Saved => "saved",
+                    EndKind::Abandoned => "abandoned",
                     _ => "",
                 };
                 (Some(k.to_string()), e.winner)
@@ -517,6 +606,7 @@ impl Session {
             Some("draw_agreed") => Some(GameEnd { kind: EndKind::DrawAgreed, winner: None }),
             Some("timeout") => Some(GameEnd { kind: EndKind::Timeout, winner: d.forced_winner }),
             Some("saved") => Some(GameEnd { kind: EndKind::Saved, winner: None }),
+            Some("abandoned") => Some(GameEnd { kind: EndKind::Abandoned, winner: d.forced_winner }),
             _ => None,
         };
         if self.tc.enabled() {
@@ -634,6 +724,10 @@ impl Session {
 
     pub fn restart_swapped(&mut self) {
         self.my_color = self.my_color.opp();
+        self.restart_same();
+    }
+
+    pub fn restart_same(&mut self) {
         self.game = Game::new();
         self.clock = Session::mk_clock(self.tc);
         self.forced = None;
@@ -652,7 +746,7 @@ impl Session {
         let pieces = (0..64u8)
             .filter_map(|sq| pos.board[sq as usize].map(|p| PieceDto { sq, color: p.color.name(), kind: p.kind.name() }))
             .collect();
-        let legal = if !self.spectator && end.is_none() && self.connected && pos.side == self.my_color {
+        let legal = if !self.spectator && end.is_none() && self.connected && (pos.side == self.my_color || self.mode == Mode::Local) {
             pos.legal_moves().into_iter().map(|m| MoveDto { from: m.from, to: m.to, promo: m.promo.map(|k| k.name()) }).collect()
         } else {
             vec![]
@@ -682,11 +776,16 @@ impl Session {
             black_ms: self.remaining(Color::Black).max(0),
             running: self.running().map(|c| c.name()),
         });
+        let elapsed_ms = self.disconnected_at.map(|t| t.elapsed().as_millis() as u64).unwrap_or(0);
+        let grace_ms = CLAIM_GRACE_SECS * 1000;
+        let can_claim = self.can_claim();
         let reconnect = match self.reconnect {
-            Reconnect::None => ReconnectDto { state: "none", attempt: 0, max: RECONNECT_POLLS },
-            Reconnect::Trying(n) => ReconnectDto { state: "trying", attempt: n, max: RECONNECT_POLLS },
-            Reconnect::GaveUp => ReconnectDto { state: "gave_up", attempt: RECONNECT_POLLS, max: RECONNECT_POLLS },
+            Reconnect::None => ReconnectDto { state: "none", attempt: 0, max: RECONNECT_POLLS, elapsed_ms, grace_ms, can_claim },
+            Reconnect::Trying(n) => ReconnectDto { state: "trying", attempt: n, max: RECONNECT_POLLS, elapsed_ms, grace_ms, can_claim },
+            Reconnect::GaveUp => ReconnectDto { state: "gave_up", attempt: RECONNECT_POLLS, max: RECONNECT_POLLS, elapsed_ms, grace_ms, can_claim },
         };
+        let mut spectators: Vec<SpecDto> = self.spec_own.iter().map(|e| SpecDto { id: e.id, name: e.name.clone(), locked: e.locked, mine: true }).collect();
+        spectators.extend(self.spec_other.iter().map(|e| SpecDto { id: e.id, name: e.name.clone(), locked: e.locked, mine: false }));
         SessionDto {
             clock,
             reconnect,
@@ -716,6 +815,7 @@ impl Session {
                     EndKind::DrawAgreed => "draw_agreed",
                     EndKind::Timeout => "timeout",
                     EndKind::Saved => "saved",
+                    EndKind::Abandoned => "abandoned",
                 },
                 winner: e.winner.map(|c| c.name()),
             }),
@@ -732,6 +832,10 @@ impl Session {
             game_no: self.game_no,
             ply: self.game.moves.len(),
             spectator: self.spectator,
+            mode: self.mode.name(),
+            bot_level: self.bot_level.clone(),
+            spectators,
+            chat_locked: self.chat_locked,
         }
     }
 }
