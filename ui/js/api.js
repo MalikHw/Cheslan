@@ -41,6 +41,7 @@ export const api = {
     getAppInfo: () => invoke('get_app_info'),
     checkUpdate: () => invoke('check_update'),
     installUpdate: (releaseUrl) => invoke('install_update', { releaseUrl }),
+    openLink: (url) => invoke('open_link', { url }),
 };
 
 export const listen = (ev, fn) => T.event.listen(ev, (e) => fn(e.payload));
