@@ -20,7 +20,7 @@ export function renderPeers() {
     class: 'peer alone', role: 'option', tabindex: '0', 'aria-selected': String(st.selected === ALONE),
     onclick: () => { st.selected = ALONE; renderPeers(); },
     onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); st.selected = ALONE; renderPeers(); } },
-  }, h('div', { class: 'avatar md alone-avatar', text: '♞' }), h('span', { class: 'pn', text: 'Play Alone' }), h('span', { class: 'os', text: 'Same phone or Bot' }));
+  }, h('div', { class: 'avatar md alone-avatar', text: '♞' }), h('span', { class: 'pn', text: 'Play Alone' }), h('span', { class: 'os', text: 'Same device or Bot' }));
   list.append(alone);
   for (const p of source) {
   const av = h('div', { class: 'avatar md' });
