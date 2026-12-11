@@ -40,7 +40,7 @@ impl Platform {
         Self {
             conn: tokio::sync::OnceCell::new(),
             server: tokio::sync::Mutex::new(None),
-            server_running: Ac::new(AtomicBool::new(false)),
+            server_running: Arc::new(AtomicBool::new(false)),
             waiters: Arc::new(Mutex::new(HashMap::new())),
         }
     }
