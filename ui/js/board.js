@@ -159,6 +159,21 @@ export function renderBoard(s) {
   for (const m of moves) targets.add(m.to);
   }
   const mated = s.end && s.end.kind === 'checkmate';
+  const moveClass = st.viewPly > 0 ? st.moveClasses[st.viewPly - 1] : null;
+  const meta = moveClass && MOVE_CLASS_META[moveClass];
+  const annotatedMove = s.move_history[st.viewPly - 1];
+  const mover = annotatedMove && pm.get(annotatedMove[1]);
+  const cm = st.settings.classifications;
+  const selectedSide = !!mover && cm !== 'none' && (cm === 'both'
+    || (cm === 'you' && mover.color === s.my_color)
+    || (cm === 'opponent' && mover.color !== s.my_color));
+  let badgeSq = null;
+  if (selectedSide && meta) {
+    if (moveClass === 'checkmate') {
+      const king = s.pieces.find((p) => p.kind === 'king' && p.color !== mover.color);
+      badgeSq = king ? king.sq : null;
+    } else badgeSq = annotatedMove[1];
+  }
   for (let r = 0; r < 8; r++) {
   for (let c = 0; c < 8; c++) {
     const file = flip ? 7 - c : c;
@@ -180,13 +195,6 @@ export function renderBoard(s) {
     const pieceClass = ['piece'];
     if (st.drag && st.drag.from === sq && !ghosts.has(sq)) pieceClass.push('lifted');
     if (sq === st.checkAnimSq && p.kind === 'king') pieceClass.push('check-anim');
-    const moveClass = st.viewPly > 0 ? st.moveClasses[st.viewPly - 1] : null;
-    const selectedSide = st.settings.classifications !== 'none' && (st.settings.classifications === 'both'
-      || (st.settings.classifications === 'you' && p.color === s.my_color)
-      || (st.settings.classifications === 'opponent' && p.color !== s.my_color));
-    const annotatedMove = s.move_history[st.viewPly - 1];
-    const meta = moveClass && MOVE_CLASS_META[moveClass];
-    const annotated = selectedSide && meta && annotatedMove && annotatedMove[1] === sq;
     const piece = h('img', { class: pieceClass.join(' '), src: pieceSrc(p.color, p.kind), alt: `${p.color} ${p.kind}`, draggable: 'false' });
     d.append(piece);
     if (badgeSq == sq) d.append(h('img', { class: 'move-class-badge', src: `assets/moves/${moveClass}.svg`, alt: meta.label, title: meta.label, draggable: 'false' }));
