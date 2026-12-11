@@ -27,7 +27,7 @@ fn lock_waiters(w: &Waiters) -> std::sync::MutexGuard<'_, HashMap<Address, onesh
 pub struct Platform {
     conn: tokio::sync::OnceCell<(Session, Adapter)>,
     server: tokio::sync::Mutex<Option<JoinHandle<()>>>,
-    server_running: arc<AtomicBool>,
+    server_running: Arc<AtomicBool>,
     waiters: Waiters,
 }
 
