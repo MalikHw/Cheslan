@@ -19,6 +19,14 @@ ChesLan is a LAN-based chess game. Open it on two devices on the same Wi-Fi/LAN,
 - In-game chat, draw offers and rematches
 - Spectators can watch a live game (eg 3rd person on same Wifi)
 - Game review with engine analysis(Bundles Stockfish 19 Lite) and move classifications
+- Spectators can watch a live game (eg 3rd person on same Wifi)
+- Spectator count (top right) with a list where the host can lock a spectator's chat or kick them
+- Optional room PIN (Settings): off by default so anybody can challenge you. When set, challengers and spectators need it and the game is encrypted with a key derived from it. The PIN itself never goes over the network. (A short PIN keeps a stranger out" - MalikHw 2026)
+- Play Alone: two players on one phone, or against stohfih (Easy, Normal, Hard, Harder, Insane, Demon) (yes do NOT ask why)
+- Eval bar next to the board (turn on in Settings), saved with the game in your history
+- Save games as `.pgn` (from the game menu, a replay, or Games History)
+- Connection drops show a countdown, after which you can claim the win
+- Sound effects + a mute button (bottom right)
 - Runs on Windows, Linux, macOS(With Quarantine refinements) and Android
 
 ## How it is made
