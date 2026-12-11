@@ -1,5 +1,6 @@
 mod btdesk;
 mod commands;
+mod links;
 mod net;
 mod protocol;
 mod secure;
@@ -90,6 +91,7 @@ pub fn run() {
             updater::get_app_info,
             updater::check_update,
             updater::install_update,
+            links::open_link,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ChesLan");
