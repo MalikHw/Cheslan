@@ -27,7 +27,7 @@ fn lock_waiters(w: &Waiters) -> std::sync::MutexGuard<'_, HashMap<Address, onesh
 pub struct Platform {
     conn: tokio::sync::OnceCell<(Session, Adapter)>,
     server: tokio::sync::Mutex<Option<JoinHandle<()>>>,
-    server_running: AtomicBool,
+    server_running: arc<AtomicBool>,
     waiters: Waiters,
 }
 
@@ -40,7 +40,7 @@ impl Platform {
         Self {
             conn: tokio::sync::OnceCell::new(),
             server: tokio::sync::Mutex::new(None),
-            server_running: AtomicBool::new(false),
+            server_running: Ac::new(AtomicBool::new(false)),
             waiters: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -91,7 +91,7 @@ impl Platform {
             session.register_profile(profile).await.map_err(|e| e.to_string())?;
 
         let waiters = self.waiters.clone();
-        let running = &self.server_running;
+        let running = self.server_running.clone();
         running.store(true, Ordering::Release);
 
         *slot = Some(tokio::spawn(async move {
