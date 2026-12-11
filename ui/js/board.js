@@ -189,7 +189,7 @@ export function renderBoard(s) {
     const annotated = selectedSide && meta && annotatedMove && annotatedMove[1] === sq;
     const piece = h('img', { class: pieceClass.join(' '), src: pieceSrc(p.color, p.kind), alt: `${p.color} ${p.kind}`, draggable: 'false' });
     d.append(piece);
-    if (annotated) d.append(h('img', { class: 'move-class-badge', src: `assets/moves/${moveClass}.svg`, alt: meta.label, title: meta.label, draggable: 'false' }));
+    if (badgeSq == sq) d.append(h('img', { class: 'move-class-badge', src: `assets/moves/${moveClass}.svg`, alt: meta.label, title: meta.label, draggable: 'false' }));
     }
     const g = ghosts.get(sq);
     if (g) d.append(h('img', { class: 'piece ghost' + (st.drag && st.drag.from === sq ? ' lifted' : ''), src: pieceSrc(g.color, g.kind), alt: `ghost ${g.color} ${g.kind}`, draggable: 'false' }));

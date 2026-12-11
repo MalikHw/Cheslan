@@ -9,6 +9,7 @@ import { initSettings, openAppSettings, renderSettings } from './settings.js';
 import { initSound } from './sound.js';
 import { $, st } from './state.js';
 import { initUpdater } from './updater.js';
+import { showWelcomeOnce } from './welcome.js';
 
 async function init() {
   initSettings();
@@ -87,6 +88,7 @@ async function init() {
   renderPeers();
   await refresh();
   initUpdater();
+  if (!st.session) showWelcomeOnce();
 }
 
 
