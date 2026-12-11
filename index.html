@@ -1,1 +1,501 @@
-<h1>Working on it... Soon...</h1>
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>
+            ChesLan: play chess on your local network
+        </title>
+        <meta name="description" content="ChesLan is a LAN chess game. Open it on two devices on the same Wi-Fi, pick a player and play. No accounts, no servers, no internet. Windows, Linux, macOS and Android.">
+        <meta name="theme-color" content="#101827">
+        <meta property="og:title" content="ChesLan">
+        <meta property="og:description" content="Play chess against friends on your local network. No accounts, no servers, no internet.">
+        <link rel="icon" type="image/svg+xml" href="assets/app-icon.svg">
+        <link rel="stylesheet" href="https://www.nerdfonts.com/assets/css/webfont.css">
+        <link rel="stylesheet" href="style.css">
+    </head>
+    <body>
+        <header class="hero wrap">
+            <img class="logo" src="assets/app-icon.svg" alt="ChesLan icon" width="132" height="132">
+            <h1>
+                ChesLan
+            </h1>
+            <p class="tag">
+                Play chess. Just chess. Against friends on your local network. No accounts, no servers, no internet.
+            </p>
+            <ul class="pills">
+                <li class="pill">
+                    Windows
+                </li>
+                <li class="pill">
+                    Linux
+                </li>
+                <li class="pill">
+                    macOS
+                </li>
+                <li class="pill">
+                    Android
+                </li>
+                <li class="pill">
+                    Free &amp; open source
+                </li>
+            </ul>
+        </header>
+        <main class="wrap">
+            <section id="download">
+                <h2>
+                    Download
+                </h2>
+                <p class="sub">
+                    Pick your platform. Both players just need ChesLan and the same Wi-Fi.
+                </p>
+                <div class="platforms">
+                    <div class="card">
+                        <h3>
+                            <i class="nf nf-fa-windows" aria-hidden="true">
+                            </i>
+                            Windows
+                        </h3>
+                        <p class="sub">
+                            x64 and ARM64
+                        </p>
+                        <div class="btn-col">
+                            <a class="btn primary" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64-setup.exe">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                Installer (x64)
+                            </a>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64.msi">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                MSI (x64)
+                            </a>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-arm64-setup.exe">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                Installer (ARM64)
+                            </a>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3>
+                            <i class="nf nf-fa-apple" aria-hidden="true">
+                            </i>
+                            macOS
+                        </h3>
+                        <p class="sub">
+                            Universal (Apple Silicon and Intel)
+                        </p>
+                        <div class="btn-col">
+                            <a class="btn primary" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-universal.dmg">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                Download .dmg
+                            </a>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3>
+                            <i class="nf nf-fa-android" aria-hidden="true">
+                            </i>
+                            Android
+                        </h3>
+                        <p class="sub">
+                            Google Play (closed testing) or the .apk
+                        </p>
+                        <div class="btn-col">
+                            <button class="btn primary" type="button" id="open-android">
+                                <i class="nf nf-fa-android" aria-hidden="true">
+                                </i>
+                                Get it on Android
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card span-2">
+                        <h3>
+                            <i class="nf nf-fa-linux" aria-hidden="true">
+                            </i>
+                            Linux
+                        </h3>
+                        <p class="sub">
+                            Pick the package your distro uses
+                        </p>
+                        <div class="arch">
+                            <h4>
+                                x86_64 / amd64
+                            </h4>
+                            <a class="btn primary" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-amd64.AppImage">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                AppImage
+                            </a>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-amd64.deb">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                .deb
+                            </a>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x86_64.rpm">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                .rpm
+                            </a>
+                            <h4>
+                                ARM64 / aarch64
+                            </h4>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-aarch64.AppImage">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                AppImage
+                            </a>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-arm64.deb">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                .deb
+                            </a>
+                            <a class="btn" href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-aarch64.rpm">
+                                <i class="nf nf-fa-download" aria-hidden="true">
+                                </i>
+                                .rpm
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <p class="all-releases">
+                    All builds and older versions are on the
+                    <a href="https://github.com/MalikHw/Cheslan/releases">
+                        releases page
+                    </a>
+                    .
+                </p>
+            </section>
+            <section id="features">
+                <h2>
+                    Features
+                </h2>
+                <p class="sub">
+                    Everything you need for a game with a friend, and nothing you don't.
+                </p>
+                <ul class="features">
+                    <li>
+                        <i class="nf nf-fa-wifi" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Play on your network
+                        </strong>
+                        <span>
+                            Players on the same Wi-Fi show up automatically, or connect directly by IP. No accounts, no servers, no internet.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-bluetooth_b" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Bluetooth mode
+                        </strong>
+                        <span>
+                            No network around? Play over Bluetooth instead.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-clock_o" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Time controls
+                        </strong>
+                        <span>
+                            Bullet, blitz, rapid, custom or no timer. Choose your color or go random.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-hand_pointer_o" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Move your way
+                        </strong>
+                        <span>
+                            Drag, click or type your moves. Premoves and full move history navigation.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-comments" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Chat, draws and rematches
+                        </strong>
+                        <span>
+                            In-game chat, draw offers, rematches and saving a game for later.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-eye" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Spectators
+                        </strong>
+                        <span>
+                            A third person on the same Wi-Fi can watch live. See who is watching, lock their chat or kick them.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-lock" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Optional room PIN
+                        </strong>
+                        <span>
+                            Off by default so friends can challenge you. Set a PIN and players need it to join, and the game is encrypted.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-refresh" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Reconnect and claim the win
+                        </strong>
+                        <span>
+                            A visible countdown when the opponent drops, then claim the win. Or continue later from a PGN.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-md-robot" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Play Alone
+                        </strong>
+                        <span>
+                            Two players on one phone, or play Stockfish at six levels: Easy, Normal, Hard, Harder, Insane and Demon.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-bar_chart" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Game review
+                        </strong>
+                        <span>
+                            Engine analysis with Stockfish 19 Lite: Brilliant, Great, Best, Mistake, Blunder and more, plus an eval bar.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-history" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Games history
+                        </strong>
+                        <span>
+                            Every game is saved with your stats. Replay it, review it or save it as a .pgn file.
+                        </span>
+                    </li>
+                    <li>
+                        <i class="nf nf-fa-volume_up" aria-hidden="true">
+                        </i>
+                        <strong>
+                            Sounds and themes
+                        </strong>
+                        <span>
+                            Move, capture, check, low clock and game end sounds with a mute button, and a bunch of board themes.
+                        </span>
+                    </li>
+                </ul>
+            </section>
+            <section id="screenshots" hidden>
+                <h2>
+                    Screenshots
+                </h2>
+                <p class="sub">
+                    Tap one to see it bigger.
+                </p>
+                <ul class="shots" id="shots">
+                    <li>
+                        <figure>
+                            <button type="button">
+                                <img src="screenshots/lobby.png" alt="Finding a player on the network" loading="eager">
+                            </button>
+                            <figcaption>
+                                Find a player
+                            </figcaption>
+                        </figure>
+                    </li>
+                    <li>
+                        <figure>
+                            <button type="button">
+                                <img src="screenshots/game.png" alt="A game in progress with the eval bar" loading="eager">
+                            </button>
+                            <figcaption>
+                                The game
+                            </figcaption>
+                        </figure>
+                    </li>
+                    <li>
+                        <figure>
+                            <button type="button">
+                                <img src="screenshots/review.png" alt="Game review with move classifications" loading="eager">
+                            </button>
+                            <figcaption>
+                                Game review
+                            </figcaption>
+                        </figure>
+                    </li>
+                    <li>
+                        <figure>
+                            <button type="button">
+                                <img src="screenshots/history.png" alt="Games history with stats" loading="eager">
+                            </button>
+                            <figcaption>
+                                Games history
+                            </figcaption>
+                        </figure>
+                    </li>
+                    <li>
+                        <figure>
+                            <button type="button">
+                                <img src="screenshots/settings.png" alt="Game Settings" loading="eager">
+                            </button>
+                            <figcaption>
+                                Settings
+                            </figcaption>
+                        </figure>
+                    </li>
+                    <li>
+                        <figure>
+                            <button type="button">
+                                <img src="screenshots/play-alone.png" alt="Play Alone: two players or a bot" loading="eager">
+                            </button>
+                            <figcaption>
+                                Play Alone
+                            </figcaption>
+                        </figure>
+                    </li>
+                </ul>
+            </section>
+        </main>
+        <footer>
+            <div class="wrap">
+                <div class="links">
+                    <a href="https://github.com/MalikHw/Cheslan">
+                        <i class="nf nf-fa-github" aria-hidden="true">
+                        </i>
+                        Source on GitHub
+                    </a>
+                    <a href="https://github.com/MalikHw/Cheslan/issues">
+                        Bug reports and ideas
+                    </a>
+                    <a href="privacypolicy/">
+                        Privacy policy
+                    </a>
+                    <a href="https://malikhw.me/donate">
+                        Support the dev
+                    </a>
+                </div>
+                <div>
+                    Made by
+                    <a href="https://MalikHw.me">
+                        MalikHw47
+                    </a>
+                    · GPL-3.0 · Entry for:
+                    <a href="https://phantom.hackclub.com/?ref=LjLq6">
+                        PHANTOM Program in HackClub
+                    </a>
+                </div>
+            </div>
+        </footer>
+        <dialog class="modal" id="android-modal" aria-labelledby="android-title">
+            <h2 id="android-title">
+                Install on Android
+            </h2>
+            <p class="sub">
+                ChesLan is in closed testing on Google Play. Joining the test is a way to install it, and it helps ChesLan reach the public Play Store :3
+            </p>
+            <ol class="steps">
+                <li>
+                    <strong>
+                        Join the Google Group
+                    </strong>
+                    <small>
+                        This gives your Google account access to the test
+                    </small>
+                    <a class="btn" href="https://groups.google.com/g/MalikHw-apps-testers" target="_blank" rel="noopener">
+                        <i class="nf nf-fa-google" aria-hidden="true">
+                        </i>
+                        Join the testers group
+                    </a>
+                </li>
+                <li>
+                    <strong>
+                        Join the closed testing
+                    </strong>
+                    <small>
+                        Open the link and become a tester
+                    </small>
+                    <a class="btn" href="https://play.google.com/apps/testing/com.malikhw47.cheslan" target="_blank" rel="noopener">
+                        <i class="nf nf-fa-users" aria-hidden="true">
+                        </i>
+                        Join the closed test
+                    </a>
+                </li>
+                <li>
+                    <strong>
+                        Install ChesLan
+                    </strong>
+                    <small>
+                        Then get it from Google Play like any other app
+                    </small>
+                    <a class="btn primary" href="https://play.google.com/store/apps/details?id=com.malikhw47.cheslan" target="_blank" rel="noopener">
+                        <i class="nf nf-fa-download" aria-hidden="true">
+                        </i>
+                        Open in Google Play
+                    </a>
+                </li>
+            </ol>
+            <p class="apk">
+                Don't want to join? You can also
+                <a href="https://github.com/MalikHw/Cheslan/releases/latest/download/cheslan-android.apk">
+                    download the .apk
+                </a>
+                directly.
+            </p>
+            <button class="btn wide" type="button" data-close>
+                Close
+            </button>
+        </dialog>
+        <dialog class="modal big" id="shot-modal" aria-labelledby="shot-title">
+            <h2 id="shot-title">
+            </h2>
+            <img class="full" id="shot-img" alt="">
+            <button class="btn wide" type="button" data-close>
+                Close
+            </button>
+        </dialog>
+        <script>
+            (function () {
+                function wire(d) {
+                  d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+                  d.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { d.close(); }); });
+                }
+                var android = document.getElementById('android-modal');
+                var shot = document.getElementById('shot-modal');
+                wire(android); wire(shot);
+                document.getElementById('open-android').addEventListener('click', function () { android.showModal(); });
+                var section = document.getElementById('screenshots');
+                var items = Array.prototype.slice.call(document.querySelectorAll('#shots li'));
+                function refresh() {
+                  var left = document.querySelectorAll('#shots li').length;
+                  section.hidden = left === 0;
+                }
+                items.forEach(function (li) {
+                  var img = li.querySelector('img');
+                  function gone() { li.remove(); refresh(); }
+                  function ok() { refresh(); }
+                  if (img.complete) { (img.naturalWidth ? ok : gone)(); }
+                  else { img.addEventListener('load', ok); img.addEventListener('error', gone); }
+                  li.querySelector('button').addEventListener('click', function () {
+                    document.getElementById('shot-title').textContent = li.querySelector('figcaption').textContent;
+                    var big = document.getElementById('shot-img');
+                    big.src = img.src; big.alt = img.alt;
+                    shot.showModal();
+                  });
+                });
+            })();
+        </script>
+    </body>
+</html>

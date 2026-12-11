@@ -71,7 +71,7 @@ Here are the latest releases for each platform:
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64-setup.exe">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x64.msi">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-arm64-setup.exe">Download</a></td>
-      <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/cheslan-android.apk">Download</a></td>
+      <td><a href="https://malikhw.me/cheslan?=android">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-x86_64.rpm">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-aarch64.rpm">Download</a></td>
       <td><a href="https://github.com/MalikHw/Cheslan/releases/latest/download/ChesLan-amd64.deb">Download</a></td>
@@ -159,3 +159,6 @@ LICENSE: GPL-3.0
 ## Support
 
 You could support me finanically! via https://malikhw.me/donate
+
+## AI Contribution:
+- NO code was directly contributed from a fucking agent/ai to this repo. Only used Deepseek Chat's app to ask about general Tauri advice, and thats it.
